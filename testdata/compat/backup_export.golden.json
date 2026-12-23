@@ -1,0 +1,24 @@
+{
+  "format_version": 1,
+  "exported_at": "2026-12-24T10:00:00Z",
+  "links": [
+    {
+      "short_alias": "ecto",
+      "original_url": "https://hexdocs.pm/ecto",
+      "visit_count": 2,
+      "tags": "db,elixir"
+    },
+    {
+      "short_alias": "gh",
+      "original_url": "https://github.com",
+      "visit_count": 3,
+      "tags": "dev,git"
+    },
+    {
+      "short_alias": "hex",
+      "original_url": "https://hex.pm",
+      "visit_count": 1,
+      "tags": "elixir,package"
+    }
+  ]
+}
