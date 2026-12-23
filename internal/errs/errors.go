@@ -35,4 +35,6 @@ var (
 	ErrInvalidJSON = errors.New("invalid_json")
 	// ErrInvalidFormat indicates input did not match the expected format.
 	ErrInvalidFormat = errors.New("invalid_format")
+	// ErrInvalidFile indicates a path pointed at an unusable file (e.g. a directory).
+	ErrInvalidFile = errors.New("invalid_file")
 )
