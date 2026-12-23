@@ -1,0 +1,488 @@
+package platform
+
+import (
+	"context"
+	"errors"
+	"reflect"
+	"strings"
+	"testing"
+	"time"
+)
+
+func fakeLookPath(available ...string) (LookPathFunc, *[]string) {
+	set := make(map[string]bool, len(available))
+	for _, name := range available {
+		set[name] = true
+	}
+
+	var calls []string
+	fn := func(file string) (string, error) {
+		calls = append(calls, file)
+		if set[file] {
+			return "/usr/bin/" + file, nil
+		}
+		return "", errors.New("not found")
+	}
+	return fn, &calls
+}
+
+func TestNormalCommand(t *testing.T) {
+	t.Parallel()
+
+	const url = "https://example.com/a?b=1"
+	tests := []struct {
+		name string
+		goos string
+		want Command
+	}{
+		{
+			name: "darwin",
+			goos: "darwin",
+			want: Command{Name: "open", Args: []string{url}},
+		},
+		{
+			name: "windows",
+			goos: "windows",
+			want: Command{Name: "cmd", Args: []string{"/c", "start", "", url}},
+		},
+		{
+			name: "linux",
+			goos: "linux",
+			want: Command{Name: "xdg-open", Args: []string{url}},
+		},
+		{
+			name: "other unix",
+			goos: "freebsd",
+			want: Command{Name: "xdg-open", Args: []string{url}},
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := NormalCommand(url, tt.goos)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("NormalCommand(%q, %q) = %#v, want %#v", url, tt.goos, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestIncognitoCandidates(t *testing.T) {
+	t.Parallel()
+
+	const url = "https://example.com/a?b=1"
+	tests := []struct {
+		name string
+		goos string
+		want []Command
+	}{
+		{
+			name: "linux",
+			goos: "linux",
+			want: []Command{
+				{Name: "zen-browser", Args: []string{"--private-window", url}},
+				{Name: "google-chrome", Args: []string{"--incognito", url}},
+				{Name: "chromium", Args: []string{"--incognito", url}},
+				{Name: "chromium-browser", Args: []string{"--incognito", url}},
+				{Name: "brave-browser", Args: []string{"--incognito", url}},
+				{Name: "firefox", Args: []string{"--private-window", url}},
+			},
+		},
+		{
+			name: "darwin",
+			goos: "darwin",
+			want: []Command{
+				{Name: "open", Args: []string{"-na", "Google Chrome", "--args", "--incognito", url}},
+				{Name: "open", Args: []string{"-na", "Brave Browser", "--args", "--incognito", url}},
+				{Name: "open", Args: []string{"-na", "Chromium", "--args", "--incognito", url}},
+				{Name: "open", Args: []string{"-na", "Microsoft Edge", "--args", "--inprivate", url}},
+				{Name: "open", Args: []string{"-na", "Firefox", "--args", "--private-window", url}},
+			},
+		},
+		{
+			name: "windows",
+			goos: "windows",
+			want: []Command{
+				{Name: "cmd", Args: []string{"/c", "start", "", "chrome", "--incognito", url}},
+				{Name: "cmd", Args: []string{"/c", "start", "", "msedge", "--inprivate", url}},
+				{Name: "cmd", Args: []string{"/c", "start", "", "brave", "--incognito", url}},
+				{Name: "cmd", Args: []string{"/c", "start", "", "firefox", "--private-window", url}},
+			},
+		},
+		{
+			name: "unsupported",
+			goos: "plan9",
+			want: nil,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			got := IncognitoCandidates(url, tt.goos)
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("IncognitoCandidates(%q, %q) = %#v, want %#v", url, tt.goos, got, tt.want)
+			}
+		})
+	}
+}
+
+func TestIncognitoCommand(t *testing.T) {
+	t.Parallel()
+
+	const url = "https://example.com"
+
+	t.Run("linux picks first installed candidate", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath("firefox", "google-chrome")
+		got, err := IncognitoCommand(url, "linux", lookPath)
+		if err != nil {
+			t.Fatalf("IncognitoCommand() error = %v", err)
+		}
+		want := Command{Name: "google-chrome", Args: []string{"--incognito", url}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("IncognitoCommand() = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("linux falls back to firefox", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath("firefox")
+		got, err := IncognitoCommand(url, "linux", lookPath)
+		if err != nil {
+			t.Fatalf("IncognitoCommand() error = %v", err)
+		}
+		want := Command{Name: "firefox", Args: []string{"--private-window", url}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("IncognitoCommand() = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("linux without browser", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath()
+		_, err := IncognitoCommand(url, "linux", lookPath)
+		if !errors.Is(err, ErrNoSupportedBrowser) {
+			t.Fatalf("IncognitoCommand() error = %v, want ErrNoSupportedBrowser", err)
+		}
+	})
+
+	t.Run("darwin uses first candidate when open exists", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, calls := fakeLookPath("open")
+		got, err := IncognitoCommand(url, "darwin", lookPath)
+		if err != nil {
+			t.Fatalf("IncognitoCommand() error = %v", err)
+		}
+		want := Command{Name: "open", Args: []string{"-na", "Google Chrome", "--args", "--incognito", url}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("IncognitoCommand() = %#v, want %#v", got, want)
+		}
+		if !reflect.DeepEqual(*calls, []string{"open"}) {
+			t.Fatalf("LookPath calls = %#v, want [open]", *calls)
+		}
+	})
+
+	t.Run("darwin without launcher", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath()
+		_, err := IncognitoCommand(url, "darwin", lookPath)
+		if !errors.Is(err, ErrNoSupportedBrowser) {
+			t.Fatalf("IncognitoCommand() error = %v, want ErrNoSupportedBrowser", err)
+		}
+	})
+
+	t.Run("windows uses first candidate when cmd exists", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath("cmd")
+		got, err := IncognitoCommand(url, "windows", lookPath)
+		if err != nil {
+			t.Fatalf("IncognitoCommand() error = %v", err)
+		}
+		want := Command{Name: "cmd", Args: []string{"/c", "start", "", "chrome", "--incognito", url}}
+		if !reflect.DeepEqual(got, want) {
+			t.Fatalf("IncognitoCommand() = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("unsupported OS", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath()
+		_, err := IncognitoCommand(url, "plan9", lookPath)
+		if !errors.Is(err, ErrIncognitoUnsupported) {
+			t.Fatalf("IncognitoCommand() error = %v, want ErrIncognitoUnsupported", err)
+		}
+	})
+}
+
+func TestDefaultOpener(t *testing.T) {
+	t.Parallel()
+
+	const url = "https://example.com"
+
+	t.Run("normal success", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath("xdg-open")
+		var gotName string
+		var gotArgs []string
+		run := func(_ context.Context, name string, args ...string) (string, error) {
+			gotName = name
+			gotArgs = args
+			return "", nil
+		}
+
+		opener := DefaultOpener{GOOS: "linux", LookPath: lookPath, Run: run}
+		if err := opener.Open(context.Background(), url, false); err != nil {
+			t.Fatalf("Open() error = %v", err)
+		}
+		if gotName != "/usr/bin/xdg-open" {
+			t.Fatalf("run name = %q, want /usr/bin/xdg-open", gotName)
+		}
+		if !reflect.DeepEqual(gotArgs, []string{url}) {
+			t.Fatalf("run args = %#v, want [%q]", gotArgs, url)
+		}
+	})
+
+	t.Run("missing executable", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath()
+		opener := DefaultOpener{GOOS: "linux", LookPath: lookPath, Run: func(context.Context, string, ...string) (string, error) {
+			t.Fatal("run must not be called when executable is missing")
+			return "", nil
+		}}
+		err := opener.Open(context.Background(), url, false)
+		if !errors.Is(err, ErrOpenerNotFound) {
+			t.Fatalf("Open() error = %v, want ErrOpenerNotFound", err)
+		}
+	})
+
+	t.Run("non-zero exit includes output", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath("xdg-open")
+		opener := DefaultOpener{
+			GOOS:     "linux",
+			LookPath: lookPath,
+			Run: func(context.Context, string, ...string) (string, error) {
+				return "  browser exploded \n", errors.New("exit status 1")
+			},
+		}
+		err := opener.Open(context.Background(), url, false)
+		if !errors.Is(err, ErrOpenerFailed) {
+			t.Fatalf("Open() error = %v, want ErrOpenerFailed", err)
+		}
+		if !strings.Contains(err.Error(), "browser exploded") {
+			t.Fatalf("Open() error = %q, want trimmed output", err)
+		}
+	})
+
+	t.Run("incognito success", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath("firefox")
+		var gotName string
+		var gotArgs []string
+		run := func(_ context.Context, name string, args ...string) (string, error) {
+			gotName = name
+			gotArgs = args
+			return "", nil
+		}
+
+		opener := DefaultOpener{GOOS: "linux", LookPath: lookPath, Run: run}
+		if err := opener.Open(context.Background(), url, true); err != nil {
+			t.Fatalf("Open() error = %v", err)
+		}
+		if gotName != "/usr/bin/firefox" {
+			t.Fatalf("run name = %q, want /usr/bin/firefox", gotName)
+		}
+		if !reflect.DeepEqual(gotArgs, []string{"--private-window", url}) {
+			t.Fatalf("run args = %#v, want private window args", gotArgs)
+		}
+	})
+
+	t.Run("incognito no browser", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath()
+		opener := DefaultOpener{GOOS: "linux", LookPath: lookPath, Run: func(context.Context, string, ...string) (string, error) {
+			t.Fatal("run must not be called when no browser is available")
+			return "", nil
+		}}
+		err := opener.Open(context.Background(), url, true)
+		if !errors.Is(err, ErrNoSupportedBrowser) {
+			t.Fatalf("Open() error = %v, want ErrNoSupportedBrowser", err)
+		}
+	})
+}
+
+func TestClipboardCommand(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		goos    string
+		avail   []string
+		want    Command
+		wantErr error
+	}{
+		{
+			name:  "darwin pbcopy",
+			goos:  "darwin",
+			want:  Command{Name: "pbcopy"},
+			avail: nil,
+		},
+		{
+			name:  "windows clip",
+			goos:  "windows",
+			want:  Command{Name: "clip"},
+			avail: nil,
+		},
+		{
+			name:  "linux prefers wl-copy",
+			goos:  "linux",
+			avail: []string{"wl-copy", "xclip"},
+			want:  Command{Name: "wl-copy"},
+		},
+		{
+			name:  "linux falls back to xclip",
+			goos:  "linux",
+			avail: []string{"xclip"},
+			want:  Command{Name: "xclip", Args: []string{"-selection", "clipboard"}},
+		},
+		{
+			name:    "linux missing tools",
+			goos:    "linux",
+			avail:   nil,
+			wantErr: ErrClipboardNotFound,
+		},
+		{
+			name:    "unsupported OS",
+			goos:    "plan9",
+			avail:   nil,
+			wantErr: ErrClipboardUnsupported,
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+
+			lookPath, _ := fakeLookPath(tt.avail...)
+			got, err := ClipboardCommand(tt.goos, lookPath)
+			if tt.wantErr != nil {
+				if !errors.Is(err, tt.wantErr) {
+					t.Fatalf("ClipboardCommand() error = %v, want %v", err, tt.wantErr)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ClipboardCommand() error = %v", err)
+			}
+			if !reflect.DeepEqual(got, tt.want) {
+				t.Fatalf("ClipboardCommand() = %#v, want %#v", got, tt.want)
+			}
+		})
+	}
+}
+
+func TestDefaultClipboard(t *testing.T) {
+	t.Parallel()
+
+	t.Run("success feeds stdin", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath("wl-copy")
+		var gotName string
+		var gotArgs []string
+		var gotStdin string
+		run := func(_ context.Context, name string, args []string, stdin string) (string, error) {
+			gotName = name
+			gotArgs = args
+			gotStdin = stdin
+			return "", nil
+		}
+
+		clipboard := DefaultClipboard{GOOS: "linux", LookPath: lookPath, Run: run}
+		if err := clipboard.Copy(context.Background(), "https://example.com"); err != nil {
+			t.Fatalf("Copy() error = %v", err)
+		}
+		if gotName != "/usr/bin/wl-copy" {
+			t.Fatalf("run name = %q, want /usr/bin/wl-copy", gotName)
+		}
+		if len(gotArgs) != 0 {
+			t.Fatalf("run args = %#v, want none", gotArgs)
+		}
+		if gotStdin != "https://example.com" {
+			t.Fatalf("run stdin = %q, want url", gotStdin)
+		}
+	})
+
+	t.Run("missing tool", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath()
+		clipboard := DefaultClipboard{
+			GOOS:     "linux",
+			LookPath: lookPath,
+			Run: func(context.Context, string, []string, string) (string, error) {
+				t.Fatal("run must not be called when tool is missing")
+				return "", nil
+			},
+		}
+		err := clipboard.Copy(context.Background(), "text")
+		if !errors.Is(err, ErrClipboardNotFound) {
+			t.Fatalf("Copy() error = %v, want ErrClipboardNotFound", err)
+		}
+	})
+
+	t.Run("non-zero exit includes output", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath("wl-copy")
+		clipboard := DefaultClipboard{
+			GOOS:     "linux",
+			LookPath: lookPath,
+			Run: func(context.Context, string, []string, string) (string, error) {
+				return " clipboard broke ", errors.New("exit status 1")
+			},
+		}
+		err := clipboard.Copy(context.Background(), "text")
+		if !errors.Is(err, ErrClipboardFailed) {
+			t.Fatalf("Copy() error = %v, want ErrClipboardFailed", err)
+		}
+		if !strings.Contains(err.Error(), "clipboard broke") {
+			t.Fatalf("Copy() error = %q, want trimmed output", err)
+		}
+	})
+
+	t.Run("timeout", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath("wl-copy")
+		clipboard := DefaultClipboard{
+			GOOS:     "linux",
+			LookPath: lookPath,
+			Timeout:  10 * time.Millisecond,
+			Run: func(ctx context.Context, _ string, _ []string, _ string) (string, error) {
+				<-ctx.Done()
+				return "", ctx.Err()
+			},
+		}
+		err := clipboard.Copy(context.Background(), "text")
+		if !errors.Is(err, ErrClipboardTimeout) {
+			t.Fatalf("Copy() error = %v, want ErrClipboardTimeout", err)
+		}
+	})
+}
