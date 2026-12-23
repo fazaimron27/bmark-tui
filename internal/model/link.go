@@ -18,3 +18,8 @@ type Link struct {
 	UpdatedAt   time.Time
 	DeletedAt   *time.Time
 }
+
+// TagsList returns the link's tags as a slice for display and JSON output.
+func (l Link) TagsList() []string {
+	return Split(l.Tags)
+}
