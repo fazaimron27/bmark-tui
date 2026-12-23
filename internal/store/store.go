@@ -1,0 +1,151 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	// Register the pure-Go SQLite database/sql driver.
+	_ "modernc.org/sqlite"
+
+	"github.com/fazaimron27/bmark-tui/internal/errs"
+)
+
+// Store wraps the local SQLite database. Methods operate on either the base
+// connection or an active transaction wrapper created by WithTx.
+type Store struct {
+	db  *sql.DB
+	tx  *sql.Tx
+	now func() time.Time
+}
+
+// Option configures Open.
+type Option func(*Store)
+
+// WithNow injects a clock for deterministic timestamps. Nil is ignored.
+func WithNow(now func() time.Time) Option {
+	return func(s *Store) {
+		if now != nil {
+			s.now = now
+		}
+	}
+}
+
+// Open opens (creating if needed) the SQLite database at path and applies any
+// pending migrations. Parent directories are created automatically.
+func Open(path string, opts ...Option) (*Store, error) {
+	if path == "" {
+		return nil, fmt.Errorf("store: empty database path")
+	}
+
+	if dir := filepath.Dir(path); dir != "." && dir != "" {
+		if err := os.MkdirAll(dir, 0o755); err != nil {
+			return nil, fmt.Errorf("create database directory: %w", err)
+		}
+	}
+
+	s := &Store{now: time.Now}
+	for _, opt := range opts {
+		opt(s)
+	}
+
+	db, err := sql.Open("sqlite", dsnForPath(path))
+	if err != nil {
+		return nil, fmt.Errorf("open sqlite: %w", err)
+	}
+	s.db = db
+
+	// Serialize writes on a single connection so connection-scoped PRAGMAs and
+	// transactions stay predictable (SQLITE_BUSY avoidance).
+	db.SetMaxOpenConns(1)
+	db.SetMaxIdleConns(1)
+
+	if err := db.PingContext(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("ping sqlite: %w", err)
+	}
+	if err := s.Migrate(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return s, nil
+}
+
+func dsnForPath(path string) string {
+	escaped := strings.NewReplacer(
+		"%", "%25",
+		"?", "%3F",
+		"#", "%23",
+		" ", "%20",
+	).Replace(filepath.ToSlash(path))
+	return "file:" + escaped + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+}
+
+// Close closes the underlying database connection.
+func (s *Store) Close() error {
+	if s == nil || s.db == nil || s.tx != nil {
+		return nil
+	}
+	return s.db.Close()
+}
+
+// Now returns the store's current clock value in UTC truncated to seconds.
+func (s *Store) Now() time.Time {
+	return s.now().UTC().Truncate(time.Second)
+}
+
+type dbtx interface {
+	ExecContext(ctx context.Context, query string, args ...any) (sql.Result, error)
+	QueryContext(ctx context.Context, query string, args ...any) (*sql.Rows, error)
+	QueryRowContext(ctx context.Context, query string, args ...any) *sql.Row
+}
+
+func (s *Store) conn() dbtx {
+	if s.tx != nil {
+		return s.tx
+	}
+	return s.db
+}
+
+// WithTx runs fn inside a database transaction. Any error from fn rolls back
+// the transaction and is returned; a nil error commits.
+func (s *Store) WithTx(ctx context.Context, fn func(tx *Store) error) error {
+	if s.tx != nil {
+		return fmt.Errorf("store: nested transactions are not supported")
+	}
+
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return fmt.Errorf("begin transaction: %w", err)
+	}
+	committed := false
+	defer func() {
+		if !committed {
+			_ = tx.Rollback()
+		}
+	}()
+
+	txStore := &Store{db: s.db, tx: tx, now: s.now}
+	if err := fn(txStore); err != nil {
+		if rollbackErr := tx.Rollback(); rollbackErr != nil && !errors.Is(rollbackErr, sql.ErrTxDone) {
+			return errors.Join(err, fmt.Errorf("rollback transaction: %w", rollbackErr))
+		}
+		return err
+	}
+
+	if err := tx.Commit(); err != nil {
+		return fmt.Errorf("commit transaction: %w", err)
+	}
+	committed = true
+	return nil
+}
+
+// IsNotFound reports whether err represents a missing row.
+func IsNotFound(err error) bool {
+	return errors.Is(err, errs.ErrNotFound)
+}
