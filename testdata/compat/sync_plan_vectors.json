@@ -1,0 +1,653 @@
+{
+  "cases": [
+    {
+      "expected": {
+        "pull": [],
+        "push": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-01-01T00:00:00",
+            "original_url": "https://github.com",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-01-01T00:00:00",
+            "visit_count": 0
+          }
+        ],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ],
+      "name": "local_only",
+      "remote": []
+    },
+    {
+      "expected": {
+        "pull": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-02-01T00:00:00",
+            "original_url": "https://hex.pm",
+            "short_alias": "hex",
+            "tags": "",
+            "updated_at": "2026-02-01T00:00:00",
+            "visit_count": 4
+          }
+        ],
+        "push": [],
+        "unchanged": 0
+      },
+      "local": [],
+      "name": "remote_only",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-02-01T00:00:00",
+          "original_url": "https://hex.pm",
+          "short_alias": "hex",
+          "tags": "",
+          "updated_at": "2026-02-01T00:00:00",
+          "visit_count": 4
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [],
+        "push": [],
+        "unchanged": 1
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 3
+        }
+      ],
+      "name": "identical",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 3
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-06-01T00:00:00",
+            "original_url": "https://new.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-06-01T00:00:00",
+            "visit_count": 5
+          }
+        ],
+        "push": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-06-01T00:00:00",
+            "original_url": "https://new.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-06-01T00:00:00",
+            "visit_count": 5
+          }
+        ],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-06-01T00:00:00",
+          "original_url": "https://new.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-06-01T00:00:00",
+          "visit_count": 2
+        }
+      ],
+      "name": "local_newer",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://old.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 5
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-01-01T00:00:00",
+            "original_url": "https://new.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-06-01T00:00:00",
+            "visit_count": 5
+          }
+        ],
+        "push": [],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://old.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 2
+        }
+      ],
+      "name": "remote_newer",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-06-01T00:00:00",
+          "original_url": "https://new.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-06-01T00:00:00",
+          "visit_count": 5
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [],
+        "push": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-01-01T00:00:00",
+            "original_url": "https://local.example",
+            "short_alias": "gh",
+            "tags": "local",
+            "updated_at": "2026-01-01T00:00:00",
+            "visit_count": 0
+          }
+        ],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://local.example",
+          "short_alias": "gh",
+          "tags": "local",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ],
+      "name": "ties_keep_local",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://remote.example",
+          "short_alias": "gh",
+          "tags": "remote",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-06-01T00:00:00",
+            "original_url": "https://new.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-06-01T00:00:00",
+            "visit_count": 9
+          }
+        ],
+        "push": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-06-01T00:00:00",
+            "original_url": "https://new.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-06-01T00:00:00",
+            "visit_count": 9
+          }
+        ],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-06-01T00:00:00",
+          "original_url": "https://new.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-06-01T00:00:00",
+          "visit_count": 2
+        }
+      ],
+      "name": "max_visits_both_differ",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://old.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 9
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [],
+        "push": [],
+        "unchanged": 1
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2025-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ],
+      "name": "inserted_at_anchor_local",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2024-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [
+          {
+            "deleted_at": "2026-06-01T00:00:00",
+            "inserted_at": "2026-01-01T00:00:00",
+            "original_url": "https://github.com",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-06-01T00:00:00",
+            "visit_count": 0
+          }
+        ],
+        "push": [],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ],
+      "name": "tombstone_newer_wins",
+      "remote": [
+        {
+          "deleted_at": "2026-06-01T00:00:00",
+          "inserted_at": "2026-06-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-06-01T00:00:00",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [],
+        "push": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-06-01T00:00:00",
+            "original_url": "https://new.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-06-01T00:00:00",
+            "visit_count": 0
+          }
+        ],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-06-01T00:00:00",
+          "original_url": "https://new.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-06-01T00:00:00",
+          "visit_count": 0
+        }
+      ],
+      "name": "live_newer_resurrects",
+      "remote": [
+        {
+          "deleted_at": "2026-01-01T00:00:00",
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [],
+        "push": [],
+        "unchanged": 1
+      },
+      "local": [
+        {
+          "deleted_at": "",
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ],
+      "name": "blank_deleted_at_equivalence",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-01-01T00:00:00",
+            "original_url": "https://github.com",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-01-01T00:00:00",
+            "visit_count": 0
+          }
+        ],
+        "push": [],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": null,
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": null,
+          "visit_count": 0
+        }
+      ],
+      "name": "nil_timestamps",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [],
+        "push": [
+          {
+            "deleted_at": null,
+            "inserted_at": "not-a-date",
+            "original_url": "https://local.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "not-a-date",
+            "visit_count": 0
+          }
+        ],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "not-a-date",
+          "original_url": "https://local.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "not-a-date",
+          "visit_count": 0
+        }
+      ],
+      "name": "malformed_timestamp_fallback",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "also-bad",
+          "original_url": "https://remote.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "also-bad",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [],
+        "push": [
+          {
+            "deleted_at": null,
+            "inserted_at": "same-bad",
+            "original_url": "https://local.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "same-bad",
+            "visit_count": 0
+          }
+        ],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "same-bad",
+          "original_url": "https://local.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "same-bad",
+          "visit_count": 0
+        }
+      ],
+      "name": "malformed_timestamp_equal_fallback",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "same-bad",
+          "original_url": "https://remote.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "same-bad",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [],
+        "push": [],
+        "unchanged": 1
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://first.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        },
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-02-01T00:00:00",
+          "original_url": "https://second.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-02-01T00:00:00",
+          "visit_count": 0
+        }
+      ],
+      "name": "duplicate_alias_last_wins",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-02-01T00:00:00",
+          "original_url": "https://second.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-02-01T00:00:00",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [],
+        "push": [],
+        "unchanged": 1
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": null,
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ],
+      "name": "nil_tags_normalized",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://github.com",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 0
+        }
+      ]
+    },
+    {
+      "expected": {
+        "pull": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-06-01T00:00:00",
+            "original_url": "https://new.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-06-01T00:00:00",
+            "visit_count": 9
+          }
+        ],
+        "push": [
+          {
+            "deleted_at": null,
+            "inserted_at": "2026-06-01T00:00:00",
+            "original_url": "https://new.example",
+            "short_alias": "gh",
+            "tags": "",
+            "updated_at": "2026-06-01T00:00:00",
+            "visit_count": 9
+          }
+        ],
+        "unchanged": 0
+      },
+      "local": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-06-01T00:00:00",
+          "original_url": "https://new.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-06-01T00:00:00",
+          "visit_count": 2
+        }
+      ],
+      "name": "both_sides_differ",
+      "remote": [
+        {
+          "deleted_at": null,
+          "inserted_at": "2026-01-01T00:00:00",
+          "original_url": "https://old.example",
+          "short_alias": "gh",
+          "tags": "",
+          "updated_at": "2026-01-01T00:00:00",
+          "visit_count": 9
+        }
+      ]
+    }
+  ]
+}

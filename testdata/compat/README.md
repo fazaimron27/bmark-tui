@@ -17,6 +17,60 @@ See `docs/go-port/04-sync-crypto.md` and `docs/go-port/06-testing-release.md`
 for the generator and verification scripts. Do not commit real credentials,
 production URLs, or personal bookmarks.
 
+## Phase 4 sync/crypto fixtures
+
+Generated from the Elixir reference repository at commit
+`01b1e928119ddba5ea57aeb811b3cfac172b06b4` using
+`scripts/gen_go_compat_vectors.exs` (kept in the Elixir repo alongside the
+other generator/verifier scripts):
+
+```sh
+cd ../bmark  # Elixir reference repo
+GO_COMPAT_DIR=../bmark-tui/testdata/compat \
+  MIX_ENV=test mix run --no-start scripts/gen_go_compat_vectors.exs
+```
+
+- `crypto_vectors.json`: pinned passphrase/derived key, Elixir `bm1:`
+  envelopes for URL/tags/unicode/empty, failure cases, and mixed-state
+  expectations. Ciphertext envelopes use fresh random IVs on regeneration.
+- `hrana_request.json`: exact `/v2/pipeline` body for representative statements
+  plus the trailing `close` op.
+- `hrana_response_{success,error,close,malformed,unknown}.json`: Hrana decode
+  cases.
+- `sync_plan_vectors.json`: `Bmark.Sync.plan/2` inputs and expected
+  pull/push/unchanged outputs.
+
+Go tests in `internal/turso` and `internal/sync` consume these fixtures
+directly.
+
+## Reverse interop verification (Go → Elixir)
+
+`internal/compat/cmd/compatgen` writes Go-produced fixtures for the Elixir
+verifier; it is a development helper, not part of the shipped `bmark` binary.
+
+```sh
+# Go repo root
+go run ./internal/compat/cmd/compatgen -out /tmp/bmark-interop
+go test ./internal/compat/...   # hermetic self-check of the generator
+
+# Elixir reference repo root
+MIX_ENV=test mix run --no-start scripts/verify_go_interop.exs /tmp/bmark-interop
+```
+
+The helper writes:
+
+- `go_db.sqlite3`: Go store-created database with live links, a tombstone, a
+  unicode URL, tags, and fixed timestamps.
+- `go_crypto.json`: Go-derived key and Go-produced `bm1:` envelopes with
+  plaintext/AAD.
+- `go_hrana.json`: representative statements plus the Go-built request body.
+
+`scripts/verify_go_interop.exs` (Elixir repo) opens `go_db.sqlite3` read-only
+via `Exqlite` and checks schema/migrations/rows, decrypts every Go envelope
+with `Bmark.Turso.Crypto` (and asserts wrong key/AAD failures), and compares
+`go_hrana.json` request bodies against `Bmark.Turso.Client.build_requests/1`.
+The directory can also be passed via `GO_INTEROP_DIR`.
+
 ## SQLite fixtures
 
 Generated from the Elixir reference repository at commit
