@@ -1,0 +1,38 @@
+// Package errs defines sentinel errors shared by bmark packages and mapped to
+// exit codes and user-facing messages by the CLI.
+package errs
+
+import "errors"
+
+var (
+	// ErrNotFound indicates a requested record does not exist.
+	ErrNotFound = errors.New("not_found")
+	// ErrNotConfigured indicates required Turso sync configuration is missing.
+	ErrNotConfigured = errors.New("not_configured")
+	// ErrRemoteEncrypted indicates encrypted data was found without a key.
+	ErrRemoteEncrypted = errors.New("remote_encrypted")
+	// ErrDecryptionFailed indicates an envelope could not be authenticated or decoded.
+	ErrDecryptionFailed = errors.New("decryption_failed")
+	// ErrInvalidInput indicates user-provided input failed validation.
+	ErrInvalidInput = errors.New("invalid_input")
+	// ErrInvalidCommand indicates an unknown command or invalid CLI usage.
+	ErrInvalidCommand = errors.New("invalid_command")
+	// ErrExportFailed indicates export output could not be written.
+	ErrExportFailed = errors.New("export_failed")
+	// ErrImportFailed indicates import input could not be read or applied.
+	ErrImportFailed = errors.New("import_failed")
+	// ErrSyncFailed indicates a sync operation failed.
+	ErrSyncFailed = errors.New("sync_failed")
+	// ErrPurgeFailed indicates a purge operation failed.
+	ErrPurgeFailed = errors.New("purge_failed")
+	// ErrCopyFailed indicates copying to the clipboard failed.
+	ErrCopyFailed = errors.New("copy_failed")
+	// ErrOpenFailed indicates opening a URL failed.
+	ErrOpenFailed = errors.New("open_failed")
+	// ErrFileNotFound indicates a requested file does not exist.
+	ErrFileNotFound = errors.New("file_not_found")
+	// ErrInvalidJSON indicates JSON input could not be parsed.
+	ErrInvalidJSON = errors.New("invalid_json")
+	// ErrInvalidFormat indicates input did not match the expected format.
+	ErrInvalidFormat = errors.New("invalid_format")
+)
