@@ -1,0 +1,103 @@
+{
+  "derived_key_hex": "fedc04bbc65cc6f97549b25678e6149467fcd80636d215a55f37f0c1da7cc975",
+  "failure_cases": [
+    {
+      "aad": "gh:original_url",
+      "envelope": "bm1:sciHB+DcPzpf4t6dgGDDfFdza320R/249m3xCIqbrHxG4FTSvLiMVuW9qIuxv7NwJlbUEJU=",
+      "expected": "decryption_failed",
+      "key_hex": "ca2087fbf6a6d9b58923a6f9ec0a2e62d3eb3fcdd007b570da1a60cf4be2f15f",
+      "name": "wrong_key",
+      "passphrase": "wrong passphrase"
+    },
+    {
+      "aad": "other:original_url",
+      "envelope": "bm1:sciHB+DcPzpf4t6dgGDDfFdza320R/249m3xCIqbrHxG4FTSvLiMVuW9qIuxv7NwJlbUEJU=",
+      "expected": "decryption_failed",
+      "key_hex": "fedc04bbc65cc6f97549b25678e6149467fcd80636d215a55f37f0c1da7cc975",
+      "name": "wrong_alias",
+      "passphrase": "correct horse battery staple"
+    },
+    {
+      "aad": "gh:tags",
+      "envelope": "bm1:sciHB+DcPzpf4t6dgGDDfFdza320R/249m3xCIqbrHxG4FTSvLiMVuW9qIuxv7NwJlbUEJU=",
+      "expected": "decryption_failed",
+      "key_hex": "fedc04bbc65cc6f97549b25678e6149467fcd80636d215a55f37f0c1da7cc975",
+      "name": "wrong_field",
+      "passphrase": "correct horse battery staple"
+    },
+    {
+      "aad": "gh:original_url",
+      "envelope": "bm1:sciHB+DcPzpf4t6dgGDDfFdza320R/249m3xCIqbrHxG4FTSvLiMVuW9qIuxv7NwJlbUEGo=",
+      "expected": "decryption_failed",
+      "key_hex": "fedc04bbc65cc6f97549b25678e6149467fcd80636d215a55f37f0c1da7cc975",
+      "name": "tampered_ciphertext",
+      "passphrase": "correct horse battery staple"
+    },
+    {
+      "aad": "gh:original_url",
+      "envelope": "bm1:sciHB+DcPzpf4t6dgGDDfFdza320R/249m3x",
+      "expected": "decryption_failed",
+      "key_hex": "fedc04bbc65cc6f97549b25678e6149467fcd80636d215a55f37f0c1da7cc975",
+      "name": "truncated_payload",
+      "passphrase": "correct horse battery staple"
+    },
+    {
+      "aad": "gh:original_url",
+      "envelope": "bm1:not-valid-base64!!!",
+      "expected": "decryption_failed",
+      "key_hex": "fedc04bbc65cc6f97549b25678e6149467fcd80636d215a55f37f0c1da7cc975",
+      "name": "malformed_base64",
+      "passphrase": "correct horse battery staple"
+    }
+  ],
+  "fields": [
+    {
+      "aad": "gh:original_url",
+      "alias": "gh",
+      "envelope": "bm1:sciHB+DcPzpf4t6dgGDDfFdza320R/249m3xCIqbrHxG4FTSvLiMVuW9qIuxv7NwJlbUEJU=",
+      "field": "original_url",
+      "name": "url",
+      "plaintext": "https://example.com/a?b=1"
+    },
+    {
+      "aad": "gh:tags",
+      "alias": "gh",
+      "envelope": "bm1:VHAzVZEOZ8GTFc0gGNlYXStkwbQ74uKNa9iduvesd9B09Q==",
+      "field": "tags",
+      "name": "tags",
+      "plaintext": "dev,go"
+    },
+    {
+      "aad": "uni:original_url",
+      "alias": "uni",
+      "envelope": "bm1:HXfM+E2rFWyc53laZjN6bu6em/a/QnQqgP07wIdBYCPfjgFXNroB1N3/D/F5+oImF+nMXoq+YXgd9SxGae3P",
+      "field": "original_url",
+      "name": "unicode_url",
+      "plaintext": "https://example.com/日本語?q=✓"
+    },
+    {
+      "aad": "uni:tags",
+      "alias": "uni",
+      "envelope": "bm1:k8Ypf6jBuXABT0tmqajT1/PQkwvrnAqRrpLTsKgLZvPvpiqPMlff9g==",
+      "field": "tags",
+      "name": "unicode_tags",
+      "plaintext": "café,東京"
+    },
+    {
+      "aad": "gh:original_url",
+      "alias": "gh",
+      "envelope": "",
+      "field": "original_url",
+      "name": "empty",
+      "plaintext": ""
+    }
+  ],
+  "mixed_state_expectations": {
+    "key_absent_ciphertext": "remote_encrypted",
+    "key_absent_cleartext": "passthrough",
+    "key_present_ciphertext": "decrypt",
+    "key_present_cleartext": "passthrough"
+  },
+  "passphrase": "correct horse battery staple",
+  "salt": "bmark.turso.sync/v1"
+}

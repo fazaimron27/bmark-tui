@@ -1,0 +1,51 @@
+{
+  "results": [
+    {
+      "response": {
+        "result": {
+          "cols": [
+            {
+              "name": "a"
+            },
+            {
+              "name": "b"
+            },
+            {
+              "name": "c"
+            },
+            {
+              "name": "d"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "type": "null"
+              },
+              {
+                "type": "float",
+                "value": 1.25
+              },
+              {
+                "type": "blob",
+                "value": "aGk="
+              },
+              {
+                "type": "text",
+                "value": "ok"
+              }
+            ]
+          ]
+        },
+        "type": "execute"
+      },
+      "type": "ok"
+    },
+    {
+      "response": {
+        "type": "close"
+      },
+      "type": "ok"
+    }
+  ]
+}

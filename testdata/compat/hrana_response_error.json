@@ -1,0 +1,10 @@
+{
+  "results": [
+    {
+      "error": {
+        "message": "no such table: links"
+      },
+      "type": "error"
+    }
+  ]
+}

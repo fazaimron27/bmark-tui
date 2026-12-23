@@ -2,14 +2,65 @@ package turso
 
 import (
 	"encoding/json"
+	"os"
+	"strings"
+
+	runtimeconfig "github.com/fazaimron27/bmark-tui/internal/config"
+	"github.com/fazaimron27/bmark-tui/internal/errs"
 )
 
-// Config is the resolved Turso target used by sync and purge. Resolution is
-// implemented in Phase 4; the type lives here so CLI wiring can pass it along.
+// Config is the resolved Turso target used by sync and purge.
 type Config struct {
 	URL           string
 	AuthToken     string
 	EncryptionKey []byte
+}
+
+// Resolve reads the Turso target from explicit overrides (highest precedence)
+// and then the process environment. An empty override field falls back to the
+// environment; a non-empty field wins even if it trims to blank.
+//
+// BMARK_SYNC_KEY is only derived after both URL and auth token are present so
+// missing configuration fails fast without paying Argon2id's 64 MiB cost.
+func Resolve(overrides runtimeconfig.Config) (Config, error) {
+	return resolve(overrides, DeriveKey)
+}
+
+func resolve(overrides runtimeconfig.Config, derive func(string) []byte) (Config, error) {
+	rawURL := overrideOrEnv(overrides.TursoURL, "TURSO_DATABASE_URL")
+	rawToken := overrideOrEnv(overrides.TursoAuthToken, "TURSO_AUTH_TOKEN")
+
+	url := NormalizeURL(rawURL)
+	token := strings.TrimSpace(rawToken)
+	if url == "" || token == "" {
+		return Config{}, errs.ErrNotConfigured
+	}
+
+	passphrase := strings.TrimSpace(overrideOrEnv(overrides.SyncPassphrase, "BMARK_SYNC_KEY"))
+	var key []byte
+	if passphrase != "" {
+		key = derive(passphrase)
+	}
+
+	return Config{URL: url, AuthToken: token, EncryptionKey: key}, nil
+}
+
+// NormalizeURL trims surrounding whitespace and rewrites the exact libsql://
+// scheme to https://. Other schemes are left untouched for local test servers
+// and future file: endpoints.
+func NormalizeURL(raw string) string {
+	trimmed := strings.TrimSpace(raw)
+	if strings.HasPrefix(trimmed, "libsql://") {
+		return "https://" + strings.TrimPrefix(trimmed, "libsql://")
+	}
+	return trimmed
+}
+
+func overrideOrEnv(override, envVar string) string {
+	if override != "" {
+		return override
+	}
+	return os.Getenv(envVar)
 }
 
 const setupMessage = `Turso sync is not configured. Set these environment variables:

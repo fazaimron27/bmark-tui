@@ -1,0 +1,47 @@
+{
+  "results": [
+    {
+      "response": {
+        "result": {
+          "cols": [
+            {
+              "name": "short_alias"
+            },
+            {
+              "name": "visit_count"
+            }
+          ],
+          "rows": [
+            [
+              {
+                "type": "text",
+                "value": "gh"
+              },
+              {
+                "type": "integer",
+                "value": "7"
+              }
+            ]
+          ]
+        },
+        "type": "execute"
+      },
+      "type": "ok"
+    },
+    {
+      "response": {
+        "result": {
+          "affected_row_count": 3
+        },
+        "type": "execute"
+      },
+      "type": "ok"
+    },
+    {
+      "response": {
+        "type": "close"
+      },
+      "type": "ok"
+    }
+  ]
+}

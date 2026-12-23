@@ -1,0 +1,77 @@
+{
+  "requests": [
+    {
+      "stmt": {
+        "args": [],
+        "sql": "SELECT 1"
+      },
+      "type": "execute"
+    },
+    {
+      "stmt": {
+        "args": [
+          {
+            "type": "text",
+            "value": "gh"
+          },
+          {
+            "type": "text",
+            "value": "https://example.com/a?b=1&c=2"
+          },
+          {
+            "type": "text",
+            "value": ""
+          },
+          {
+            "type": "integer",
+            "value": "5"
+          },
+          {
+            "type": "text",
+            "value": "2026-01-01T00:00:00"
+          },
+          {
+            "type": "text",
+            "value": "2026-01-02T00:00:00"
+          },
+          {
+            "type": "null"
+          }
+        ],
+        "sql": "INSERT INTO links (short_alias, original_url, tags, visit_count, inserted_at, updated_at, deleted_at) VALUES (?, ?, ?, ?, ?, ?, ?)"
+      },
+      "type": "execute"
+    },
+    {
+      "stmt": {
+        "args": [
+          {
+            "type": "integer",
+            "value": "-7"
+          },
+          {
+            "type": "text",
+            "value": "gh"
+          }
+        ],
+        "sql": "UPDATE links SET visit_count = ? WHERE short_alias = ?"
+      },
+      "type": "execute"
+    },
+    {
+      "stmt": {
+        "args": [
+          {
+            "type": "float",
+            "value": 1.5
+          }
+        ],
+        "sql": "SELECT ?"
+      },
+      "type": "execute"
+    },
+    {
+      "type": "close"
+    }
+  ]
+}
