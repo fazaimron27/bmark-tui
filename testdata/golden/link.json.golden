@@ -1,0 +1,11 @@
+{
+  "short_alias": "gh",
+  "original_url": "https://example.com/search?a=1&b=2",
+  "tags": [
+    "dev",
+    "code"
+  ],
+  "visit_count": 3,
+  "inserted_at": "2026-07-11T21:27:40",
+  "updated_at": "2026-07-11T21:27:40"
+}

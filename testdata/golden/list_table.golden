@@ -1,0 +1,5 @@
+| ALIAS | URL                                | TAGS     | VISITS |
+|-------|------------------------------------|----------|--------|
+| elx   | https://elixir-lang.org            | dev      |      1 |
+| gh    | https://example.com/search?a=1&b=2 | dev,code |      3 |
+| hn    | https://news.ycombinator.com       | news     |      0 |

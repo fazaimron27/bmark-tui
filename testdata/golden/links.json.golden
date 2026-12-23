@@ -1,0 +1,33 @@
+[
+  {
+    "short_alias": "elx",
+    "original_url": "https://elixir-lang.org",
+    "tags": [
+      "dev"
+    ],
+    "visit_count": 1,
+    "inserted_at": "2026-07-11T21:29:40",
+    "updated_at": "2026-07-11T21:29:40"
+  },
+  {
+    "short_alias": "gh",
+    "original_url": "https://example.com/search?a=1&b=2",
+    "tags": [
+      "dev",
+      "code"
+    ],
+    "visit_count": 3,
+    "inserted_at": "2026-07-11T21:27:40",
+    "updated_at": "2026-07-11T21:27:40"
+  },
+  {
+    "short_alias": "hn",
+    "original_url": "https://news.ycombinator.com",
+    "tags": [
+      "news"
+    ],
+    "visit_count": 0,
+    "inserted_at": "2026-07-11T21:28:40",
+    "updated_at": "2026-07-11T21:28:40"
+  }
+]

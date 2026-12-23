@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -36,5 +37,40 @@ func TestRunMalformedEnvFileReturnsOne(t *testing.T) {
 	}
 	if !strings.Contains(stderr.String(), "Failed to load environment") {
 		t.Fatalf("stderr = %q, want environment error", stderr.String())
+	}
+}
+
+func TestRunRespectsBMARKDBPathAndOpensLazily(t *testing.T) {
+	t.Chdir(t.TempDir())
+	dbPath := filepath.Join(t.TempDir(), "nested", "bmark.sqlite3")
+	t.Setenv("BMARK_DB_PATH", dbPath)
+
+	var stdout, stderr bytes.Buffer
+	if code := run([]string{"help"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("run(help) = %d, stderr=%q", code, stderr.String())
+	}
+	if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
+		t.Fatalf("help created database file: stat error = %v", err)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"add", "gh", "https://github.com"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("run(add) = %d, stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	if stdout.String() != "Saved gh -> https://github.com\n" {
+		t.Fatalf("add stdout = %q", stdout.String())
+	}
+	if _, err := os.Stat(dbPath); err != nil {
+		t.Fatalf("add did not create database: %v", err)
+	}
+
+	stdout.Reset()
+	stderr.Reset()
+	if code := run([]string{"get", "gh"}, &stdout, &stderr); code != 0 {
+		t.Fatalf("run(get) = %d, stdout=%q stderr=%q", code, stdout.String(), stderr.String())
+	}
+	if stdout.String() != "https://github.com\n" {
+		t.Fatalf("get stdout = %q", stdout.String())
 	}
 }

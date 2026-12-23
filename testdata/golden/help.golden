@@ -1,21 +1,22 @@
 bmark - local bookmark manager
 
 Usage:
-  mix bmark add <short_alias> <original_url> [--tags <comma_separated_tags>]
-  mix bmark edit <short_alias> [--url <original_url>] [--tags <comma_separated_tags>] [--rename <new_alias>]
-  mix bmark get <short_alias> [--json] [--copy]
-  mix bmark open [--incognito] <short_alias>
-  mix bmark open [--incognito] --search <text>
-  mix bmark rm [--force] <short_alias>
-  mix bmark list [--prefix <alias_prefix>] [--tag <tag>] [--search <text>] [--top <count>] [--sort <field>] [--json]
-  mix bmark tags [--json]
-  mix bmark export <file_path>
-  mix bmark import <file_path> [--mode <skip|upsert>] [--dry-run]
-  mix bmark backup [--dir <directory>]
-  mix bmark sync [--dry-run]
-  mix bmark purge [--dry-run]
-  mix bmark help
-  mix bmark completion fish
+  bmark add <short_alias> <original_url> [--tags <comma_separated_tags>]
+  bmark edit <short_alias> [--url <original_url>] [--tags <comma_separated_tags>] [--rename <new_alias>]
+  bmark get <short_alias> [--json] [--copy]
+  bmark open [--incognito] <short_alias>
+  bmark open [--incognito] --search <text>
+  bmark rm [--force] <short_alias>
+  bmark list [--prefix <alias_prefix>] [--tag <tag>] [--search <text>] [--top <count>] [--sort <field>] [--json]
+  bmark tags [--json]
+  bmark export <file_path>
+  bmark import <file_path> [--mode <skip|upsert>] [--dry-run]
+  bmark backup [--dir <directory>]
+  bmark sync [--dry-run]
+  bmark purge [--dry-run]
+  bmark help
+  bmark completion fish
+  bmark tui
 
 Aliases:
   a => add, e => edit, g => get, o => open, r|del|delete => rm, ls => list, tg => tags, ex => export, im => import, bk => backup, sy => sync, pu => purge, c => completion

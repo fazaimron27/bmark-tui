@@ -35,7 +35,7 @@ function __fish_bmark_mix_needs_subcommand
         return 0
     end
 
-    set -l commands add edit get open rm list tags export import backup sync purge help completion a e g o r del delete ls tg ex im bk sy pu c
+    set -l commands add edit get open rm list tags export import backup sync purge help completion tui a e g o r del delete ls tg ex im bk sy pu c
 
     if contains -- "$words[3]" $commands
         return 1
@@ -73,7 +73,7 @@ function __fish_bmark_direct_needs_subcommand
         return 0
     end
 
-    set -l commands add edit get open rm list tags export import backup sync purge help completion a e g o r del delete ls tg ex im bk sy pu c
+    set -l commands add edit get open rm list tags export import backup sync purge help completion tui a e g o r del delete ls tg ex im bk sy pu c
 
     if contains -- "$words[2]" $commands
         return 1
@@ -113,6 +113,7 @@ complete -c mix -n '__fish_bmark_mix_needs_subcommand' -a 'sync' -d 'Sync bookma
 complete -c mix -n '__fish_bmark_mix_needs_subcommand' -a 'purge' -d 'Delete tombstones forever (local + remote)'
 complete -c mix -n '__fish_bmark_mix_needs_subcommand' -a 'help' -d 'Show help'
 complete -c mix -n '__fish_bmark_mix_needs_subcommand' -a 'completion' -d 'Generate shell completion script'
+complete -c mix -n '__fish_bmark_mix_needs_subcommand' -a 'tui' -d 'Launch interactive terminal UI'
 
 complete -c mix -n '__fish_bmark_mix_needs_subcommand' -a 'a' -d 'Alias for add'
 complete -c mix -n '__fish_bmark_mix_needs_subcommand' -a 'e' -d 'Alias for edit'
@@ -182,6 +183,7 @@ complete -c bmark -n '__fish_bmark_direct_needs_subcommand' -a 'sync' -d 'Sync b
 complete -c bmark -n '__fish_bmark_direct_needs_subcommand' -a 'purge' -d 'Delete tombstones forever (local + remote)'
 complete -c bmark -n '__fish_bmark_direct_needs_subcommand' -a 'help' -d 'Show help'
 complete -c bmark -n '__fish_bmark_direct_needs_subcommand' -a 'completion' -d 'Generate shell completion script'
+complete -c bmark -n '__fish_bmark_direct_needs_subcommand' -a 'tui' -d 'Launch interactive terminal UI'
 
 complete -c bmark -n '__fish_bmark_direct_needs_subcommand' -a 'a' -d 'Alias for add'
 complete -c bmark -n '__fish_bmark_direct_needs_subcommand' -a 'e' -d 'Alias for edit'

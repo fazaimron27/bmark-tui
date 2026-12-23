@@ -21,6 +21,7 @@ func TestSentinelsAreDistinct(t *testing.T) {
 		ErrFileNotFound,
 		ErrInvalidJSON,
 		ErrInvalidFormat,
+		ErrInvalidFile,
 	}
 
 	seen := make(map[string]bool, len(all))
