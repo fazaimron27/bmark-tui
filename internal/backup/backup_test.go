@@ -672,3 +672,95 @@ func TestImportFileNotFoundWrapsFSErr(t *testing.T) {
 		t.Fatalf("error = %v, want ErrFileNotFound", err)
 	}
 }
+
+func TestImportCommittedFixtures(t *testing.T) {
+	t.Parallel()
+
+	t.Run("array form normalizes and counts failures", func(t *testing.T) {
+		st := openTestStore(t, nil)
+		result, err := ImportFromFile(context.Background(), st, copyFixture(t, "backup_import_array.json"), ImportOptions{})
+		if err != nil {
+			t.Fatalf("ImportFromFile() error = %v", err)
+		}
+		if result.Created != 2 || result.Updated != 0 || result.Skipped != 0 || result.Failed != 1 {
+			t.Fatalf("result = %+v, want created=2 failed=1", result)
+		}
+		link, err := st.GetLiveByAlias(context.Background(), "hex")
+		if err != nil {
+			t.Fatalf("GetLiveByAlias(hex) error = %v", err)
+		}
+		if link.Tags != "elixir,package" || link.VisitCount != 3 {
+			t.Errorf("hex = %+v", link)
+		}
+	})
+
+	t.Run("object form skip and upsert", func(t *testing.T) {
+		st := openTestStore(t, nil)
+		ctx := context.Background()
+		if _, err := st.CreateLink(ctx, store.CreateParams{
+			ShortAlias:  "hex",
+			OriginalURL: "https://old.example",
+			Tags:        "old",
+			VisitCount:  1,
+		}); err != nil {
+			t.Fatalf("CreateLink() error = %v", err)
+		}
+		path := copyFixture(t, "backup_import_object.json")
+
+		skipResult, err := ImportFromFile(ctx, st, path, ImportOptions{Mode: "skip"})
+		if err != nil {
+			t.Fatalf("ImportFromFile(skip) error = %v", err)
+		}
+		if skipResult.Created != 1 || skipResult.Skipped != 1 || skipResult.Updated != 0 || skipResult.Failed != 0 {
+			t.Fatalf("skip result = %+v", skipResult)
+		}
+
+		upsertResult, err := ImportFromFile(ctx, st, path, ImportOptions{Mode: "upsert"})
+		if err != nil {
+			t.Fatalf("ImportFromFile(upsert) error = %v", err)
+		}
+		if upsertResult.Created != 0 || upsertResult.Updated != 2 || upsertResult.Skipped != 0 || upsertResult.Failed != 0 {
+			t.Fatalf("upsert result = %+v", upsertResult)
+		}
+		hex, err := st.GetLiveByAlias(ctx, "hex")
+		if err != nil {
+			t.Fatalf("GetLiveByAlias(hex) error = %v", err)
+		}
+		if hex.OriginalURL != "https://hex.pm" || hex.Tags != "elixir,package" || hex.VisitCount != 9 {
+			t.Errorf("upserted hex = %+v", hex)
+		}
+	})
+
+	t.Run("duplicate aliases in file", func(t *testing.T) {
+		st := openTestStore(t, nil)
+		path := copyFixture(t, "backup_import_duplicates.json")
+		result, err := ImportFromFile(context.Background(), st, path, ImportOptions{})
+		if err != nil {
+			t.Fatalf("ImportFromFile() error = %v", err)
+		}
+		if result.Created != 1 || result.Skipped != 1 {
+			t.Fatalf("result = %+v, want created=1 skipped=1", result)
+		}
+	})
+
+	t.Run("malformed and non-map entries", func(t *testing.T) {
+		st := openTestStore(t, nil)
+		result, err := ImportFromFile(context.Background(), st, copyFixture(t, "backup_import_malformed.json"), ImportOptions{})
+		if err != nil {
+			t.Fatalf("ImportFromFile() error = %v", err)
+		}
+		if result.Created != 4 || result.Failed != 6 {
+			t.Fatalf("result = %+v, want created=4 failed=6", result)
+		}
+	})
+
+	t.Run("invalid json and format", func(t *testing.T) {
+		st := openTestStore(t, nil)
+		if _, err := ImportFromFile(context.Background(), st, copyFixture(t, "backup_import_invalid_json.json"), ImportOptions{}); !errors.Is(err, errs.ErrInvalidJSON) {
+			t.Errorf("invalid json error = %v, want ErrInvalidJSON", err)
+		}
+		if _, err := ImportFromFile(context.Background(), st, copyFixture(t, "backup_import_invalid_format.json"), ImportOptions{}); !errors.Is(err, errs.ErrInvalidFormat) {
+			t.Errorf("invalid format error = %v, want ErrInvalidFormat", err)
+		}
+	})
+}

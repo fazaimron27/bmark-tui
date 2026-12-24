@@ -1,0 +1,5 @@
+[
+  {"short_alias":"hex","original_url":"https://hex.pm","tags":"Elixir, Package","visit_count":3},
+  {"short_alias":"gh","original_url":"https://github.com"},
+  {"short_alias":"bad","original_url":"notaurl","tags":"ok"}
+]

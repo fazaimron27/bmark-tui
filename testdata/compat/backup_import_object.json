@@ -1,0 +1,8 @@
+{
+  "format_version": 1,
+  "exported_at": "2026-12-24T10:00:00Z",
+  "links": [
+    {"short_alias":"hex","original_url":"https://hex.pm","tags":"Elixir, Package","visit_count":9},
+    {"short_alias":"new","original_url":"https://new.example","tags":"fresh"}
+  ]
+}

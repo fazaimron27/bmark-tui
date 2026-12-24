@@ -1,0 +1,12 @@
+[
+  {"short_alias":" v1 ","original_url":"https://v1.example","tags":123,"visit_count":-5},
+  {"short_alias":"v2","original_url":"https://v2.example","tags":"x","visit_count":2.5},
+  {"short_alias":"v3","original_url":"https://v3.example","visit_count":"3"},
+  {"short_alias":"v4","original_url":"https://v4.example","visit_count":7},
+  {"original_url":"https://missing-alias.example"},
+  {"short_alias":"only-alias"},
+  "a string",
+  123,
+  null,
+  ["array"]
+]

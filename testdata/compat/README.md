@@ -11,23 +11,32 @@ Elixir reference implementation (frozen tag):
 - `elixir_db.sqlite3` / `elixir_db_v1.sqlite3` — migrated/seeded SQLite fixtures.
 - `backup_export.golden.json` — fixed-clock JSON export of the live links in
   `elixir_db.sqlite3` (used by the backup golden test).
-- backup export/import fixtures.
+- `backup_import_*.json` — committed import fixtures (array/object forms,
+  duplicates, malformed/non-map entries, invalid JSON/format) consumed by
+  `internal/backup` tests.
+- `scripts/gen_go_compat_vectors.exs` and `scripts/verify_go_interop.exs` —
+  Elixir generator and Go→Elixir verifier kept with the Go repo so they can be
+  run from the Elixir reference checkout.
 
-See `docs/go-port/04-sync-crypto.md` and `docs/go-port/06-testing-release.md`
-for the generator and verification scripts. Do not commit real credentials,
-production URLs, or personal bookmarks.
+See the Go port planning notes and `testdata/compat/scripts/` for the
+generator and verification scripts. Do not commit real credentials, production
+URLs, or personal bookmarks.
 
 ## Phase 4 sync/crypto fixtures
 
 Generated from the Elixir reference repository at commit
 `01b1e928119ddba5ea57aeb811b3cfac172b06b4` using
-`scripts/gen_go_compat_vectors.exs` (kept in the Elixir repo alongside the
-other generator/verifier scripts):
+`scripts/gen_go_compat_vectors.exs` (the same script is kept here under
+`testdata/compat/scripts/`):
 
 ```sh
-cd ../bmark  # Elixir reference repo
+# From the Go repo root (uses ../bmark as the Elixir reference checkout)
+make compat-vectors
+
+# Equivalent manual invocation from the Elixir repo
+cd ../bmark
 GO_COMPAT_DIR=../bmark-tui/testdata/compat \
-  MIX_ENV=test mix run --no-start scripts/gen_go_compat_vectors.exs
+  MIX_ENV=test mix run --no-start ../bmark-tui/testdata/compat/scripts/gen_go_compat_vectors.exs
 ```
 
 - `crypto_vectors.json`: pinned passphrase/derived key, Elixir `bm1:`
@@ -49,12 +58,12 @@ directly.
 verifier; it is a development helper, not part of the shipped `bmark` binary.
 
 ```sh
-# Go repo root
+# Go repo root (or simply `make compat-verify`)
 go run ./internal/compat/cmd/compatgen -out /tmp/bmark-interop
 go test ./internal/compat/...   # hermetic self-check of the generator
 
 # Elixir reference repo root
-MIX_ENV=test mix run --no-start scripts/verify_go_interop.exs /tmp/bmark-interop
+MIX_ENV=test mix run --no-start ../bmark-tui/testdata/compat/scripts/verify_go_interop.exs /tmp/bmark-interop
 ```
 
 The helper writes:
@@ -65,7 +74,7 @@ The helper writes:
   plaintext/AAD.
 - `go_hrana.json`: representative statements plus the Go-built request body.
 
-`scripts/verify_go_interop.exs` (Elixir repo) opens `go_db.sqlite3` read-only
+`testdata/compat/scripts/verify_go_interop.exs` opens `go_db.sqlite3` read-only
 via `Exqlite` and checks schema/migrations/rows, decrypts every Go envelope
 with `Bmark.Turso.Crypto` (and asserts wrong key/AAD failures), and compares
 `go_hrana.json` request bodies against `Bmark.Turso.Client.build_requests/1`.
