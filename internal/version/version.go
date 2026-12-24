@@ -8,7 +8,7 @@ import (
 
 // Build metadata. Release builds override these with:
 //
-//	-ldflags "-X github.com/fazaimron27/bmark-tui/internal/version.Version=v0.3.1 ..."
+//	-ldflags "-X github.com/fazaimron27/bmark-tui/internal/version.Version=v0.3.2 ..."
 //
 // When values are left at their defaults, String falls back to the module
 // version and VCS metadata embedded by the Go toolchain (for example by
