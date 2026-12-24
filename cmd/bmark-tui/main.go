@@ -1,4 +1,4 @@
-// Command bmark is the CLI and TUI entrypoint for the local bookmark manager.
+// Command bmark-tui is the CLI and TUI entrypoint for the local bookmark manager.
 package main
 
 import (

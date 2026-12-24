@@ -1,4 +1,4 @@
-bmark dev                                                                       
+bmark-tui dev                                                                   
 Delete bookmark | 4 links | sort: alias                                         
 Delete bookmark                                                                 
                                                                                 

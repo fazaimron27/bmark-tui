@@ -248,7 +248,7 @@ func parseAdd(args []string, out io.Writer) (addOptions, error) {
 		return addOptions{}, errInvalidCommand
 	}
 	if len(opts.positional) != 2 {
-		_, _ = fmt.Fprintln(out, "Usage: bmark add <short_alias> <original_url> [--tags <comma_separated_tags>]")
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui add <short_alias> <original_url> [--tags <comma_separated_tags>]")
 		return addOptions{}, errInvalidCommand
 	}
 	return addOptions{
@@ -273,7 +273,7 @@ func parseEdit(args []string, out io.Writer) (editOptions, error) {
 		return editOptions{}, errInvalidCommand
 	}
 	if len(opts.positional) != 1 {
-		_, _ = fmt.Fprintln(out, "Usage: bmark edit <short_alias> [--url <original_url>] [--tags <comma_separated_tags>] [--rename <new_alias>]")
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui edit <short_alias> [--url <original_url>] [--tags <comma_separated_tags>] [--rename <new_alias>]")
 		return editOptions{}, errInvalidCommand
 	}
 	if len(opts.present) == 0 {
@@ -325,7 +325,7 @@ func parseGet(args []string, out io.Writer) (getOptions, error) {
 		return getOptions{}, errInvalidCommand
 	}
 	if len(opts.positional) != 1 {
-		_, _ = fmt.Fprintln(out, "Usage: bmark get <short_alias> [--json] [--copy]")
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui get <short_alias> [--json] [--copy]")
 		return getOptions{}, errInvalidCommand
 	}
 	return getOptions{
@@ -352,7 +352,7 @@ func parseOpen(args []string, out io.Writer) (openOptions, error) {
 
 	hasSearch := opts.present["search"]
 	searchText := opts.stringValue("search")
-	const usage = "Usage: bmark open [--incognito] <short_alias> | --search <text>"
+	const usage = "Usage: bmark-tui open [--incognito] <short_alias> | --search <text>"
 
 	if hasSearch && strings.TrimSpace(searchText) == "" {
 		_, _ = fmt.Fprintln(out, "--search cannot be empty")
@@ -392,7 +392,7 @@ func parseRm(args []string, out io.Writer) (rmOptions, error) {
 		return rmOptions{}, errInvalidCommand
 	}
 	if len(opts.positional) != 1 {
-		_, _ = fmt.Fprintln(out, "Usage: bmark rm [--force] <short_alias>")
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui rm [--force] <short_alias>")
 		return rmOptions{}, errInvalidCommand
 	}
 	return rmOptions{shortAlias: opts.positional[0], force: opts.boolValue("force")}, nil
@@ -470,7 +470,7 @@ func parseTags(args []string, out io.Writer) (tagsOptions, error) {
 		return tagsOptions{}, errInvalidCommand
 	}
 	if len(opts.positional) != 0 {
-		_, _ = fmt.Fprintln(out, "Usage: bmark tags [--json]")
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui tags [--json]")
 		writeHelp(out)
 		return tagsOptions{}, errInvalidCommand
 	}
@@ -488,7 +488,7 @@ func parseExport(args []string, out io.Writer) (string, error) {
 		return "", errInvalidCommand
 	}
 	if len(opts.positional) != 1 {
-		_, _ = fmt.Fprintln(out, "Usage: bmark export <file_path>")
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui export <file_path>")
 		return "", errInvalidCommand
 	}
 	return opts.positional[0], nil
@@ -508,7 +508,7 @@ func parseImport(args []string, out io.Writer) (importOptions, error) {
 		return importOptions{}, errInvalidCommand
 	}
 	if len(opts.positional) != 1 {
-		_, _ = fmt.Fprintln(out, "Usage: bmark import <file_path> [--mode <skip|upsert>]")
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui import <file_path> [--mode <skip|upsert>]")
 		return importOptions{}, errInvalidCommand
 	}
 	mode := "skip"
@@ -538,7 +538,7 @@ func parseBackup(args []string, out io.Writer) (backupOptions, error) {
 		return backupOptions{}, errInvalidCommand
 	}
 	if len(opts.positional) != 0 {
-		_, _ = fmt.Fprintln(out, "Usage: bmark backup [--dir <directory>]")
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui backup [--dir <directory>]")
 		return backupOptions{}, errInvalidCommand
 	}
 	dir := "backups"
@@ -557,11 +557,11 @@ type dryRunOptions struct {
 }
 
 func parseSync(args []string, out io.Writer) (dryRunOptions, error) {
-	return parseDryRunCommand("sync", "Usage: bmark sync [--dry-run]", args, out)
+	return parseDryRunCommand("sync", "Usage: bmark-tui sync [--dry-run]", args, out)
 }
 
 func parsePurge(args []string, out io.Writer) (dryRunOptions, error) {
-	return parseDryRunCommand("purge", "Usage: bmark purge [--dry-run]", args, out)
+	return parseDryRunCommand("purge", "Usage: bmark-tui purge [--dry-run]", args, out)
 }
 
 func parseDryRunCommand(name, usage string, args []string, out io.Writer) (dryRunOptions, error) {
@@ -582,7 +582,7 @@ func parseCompletion(args []string, out io.Writer) error {
 	if len(args) == 1 && args[0] == "fish" {
 		return nil
 	}
-	_, _ = fmt.Fprintln(out, "Usage: bmark completion fish")
+	_, _ = fmt.Fprintln(out, "Usage: bmark-tui completion fish")
 	return errInvalidCommand
 }
 
@@ -594,7 +594,7 @@ func parseTui(args []string, out io.Writer) error {
 		return errInvalidCommand
 	}
 	if len(opts.positional) != 0 {
-		_, _ = fmt.Fprintln(out, "Usage: bmark tui")
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui tui")
 		return errInvalidCommand
 	}
 	return nil

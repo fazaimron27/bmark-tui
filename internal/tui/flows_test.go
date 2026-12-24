@@ -387,7 +387,7 @@ func TestDeleteConfirmSoftForceCancelAndErrors(t *testing.T) {
 	if m.toast != "Removed alias: alpha" {
 		t.Fatalf("soft toast = %q", m.toast)
 	}
-	if !strings.Contains(m.toastHint, "Restore with: bmark add 'alpha' 'https://alpha.example.com/docs' --tags 'dev,go'") {
+	if !strings.Contains(m.toastHint, "Restore with: bmark-tui add 'alpha' 'https://alpha.example.com/docs' --tags 'dev,go'") {
 		t.Fatalf("restore hint = %q", m.toastHint)
 	}
 	if len(st.deleteSoftCalls) != 1 || st.deleteSoftCalls[0] != "alpha" {

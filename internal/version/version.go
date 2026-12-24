@@ -14,5 +14,5 @@ var (
 
 // String returns a human-readable version line.
 func String() string {
-	return fmt.Sprintf("bmark %s (commit %s, built %s)", Version, Commit, Date)
+	return fmt.Sprintf("bmark-tui %s (commit %s, built %s)", Version, Commit, Date)
 }

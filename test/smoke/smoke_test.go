@@ -1,6 +1,6 @@
 //go:build smoke
 
-// Package smoke builds the bmark binary and exercises its public CLI surface
+// Package smoke builds the bmark-tui binary and exercises its public CLI surface
 // against a temporary database. It is excluded from normal `go test ./...`
 // runs and is invoked with `go test -tags=smoke ./test/smoke` (also in CI on
 // each native OS).
@@ -26,12 +26,12 @@ func TestBinarySmoke(t *testing.T) {
 		t.Fatalf("resolve repo root: %v", err)
 	}
 
-	bin := filepath.Join(t.TempDir(), "bmark")
+	bin := filepath.Join(t.TempDir(), "bmark-tui")
 	if runtime.GOOS == "windows" {
 		bin += ".exe"
 	}
 
-	build := exec.Command("go", "build", "-trimpath", "-o", bin, "./cmd/bmark")
+	build := exec.Command("go", "build", "-trimpath", "-o", bin, "./cmd/bmark-tui")
 	build.Dir = root
 	build.Env = append(filteredEnv(), "CGO_ENABLED=0")
 	if out, err := build.CombinedOutput(); err != nil {
@@ -39,7 +39,7 @@ func TestBinarySmoke(t *testing.T) {
 	}
 
 	work := t.TempDir()
-	dbPath := filepath.Join(work, "data", "bmark.sqlite3")
+	dbPath := filepath.Join(work, "data", "bmark-tui.sqlite3")
 	exportPath := filepath.Join(work, "export.json")
 	backupDir := filepath.Join(work, "backups")
 
@@ -70,7 +70,7 @@ func TestBinarySmoke(t *testing.T) {
 		t.Helper()
 		stdout, stderr, code := run(args...)
 		if code != wantCode {
-			t.Fatalf("bmark %v exit = %d, want %d\nstdout:\n%s\nstderr:\n%s",
+			t.Fatalf("bmark-tui %v exit = %d, want %d\nstdout:\n%s\nstderr:\n%s",
 				args, code, wantCode, stdout, stderr)
 		}
 		return stdout, stderr
@@ -87,13 +87,13 @@ func TestBinarySmoke(t *testing.T) {
 
 	t.Run("version, help, completion, and non-TTY guards", func(t *testing.T) {
 		stdout, _ := mustRun(0, "--version")
-		mustContain("version", stdout, "bmark ", "(commit ")
+		mustContain("version", stdout, "bmark-tui ", "(commit ")
 
 		stdout, _ = mustRun(0, "help")
-		mustContain("help", stdout, "bmark - local bookmark manager", "bmark tui")
+		mustContain("help", stdout, "bmark-tui - local bookmark manager", "bmark-tui tui")
 
 		stdout, _ = mustRun(0, "completion", "fish")
-		mustContain("completion", stdout, "complete -c bmark", "__fish_bmark_direct")
+		mustContain("completion", stdout, "complete -c bmark-tui", "__fish_bmark_tui_aliases")
 
 		stdout, _ = mustRun(0, "--db", dbPath, "help")
 		if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
@@ -101,19 +101,19 @@ func TestBinarySmoke(t *testing.T) {
 		}
 
 		stdout, _ = mustRun(1, "--db", dbPath)
-		mustContain("no-arg non-TTY", stdout, "bmark - local bookmark manager")
+		mustContain("no-arg non-TTY", stdout, "bmark-tui - local bookmark manager")
 		if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
 			t.Fatalf("bare non-TTY created database at %s (err=%v)", dbPath, err)
 		}
 
 		stdout, _ = mustRun(1, "--db", dbPath, "tui")
-		mustContain("tui non-TTY", stdout, "bmark tui requires an interactive terminal")
+		mustContain("tui non-TTY", stdout, "bmark-tui tui requires an interactive terminal")
 		if _, err := os.Stat(dbPath); !os.IsNotExist(err) {
 			t.Fatalf("non-TTY tui created database at %s (err=%v)", dbPath, err)
 		}
 
 		stdout, _ = mustRun(1, "bogus-command")
-		mustContain("unknown command", stdout, "bmark - local bookmark manager")
+		mustContain("unknown command", stdout, "bmark-tui - local bookmark manager")
 	})
 
 	t.Run("crud, filters, JSON, export, backup, import, delete", func(t *testing.T) {
@@ -220,7 +220,7 @@ func TestBinarySmoke(t *testing.T) {
 
 		stdout, _ = mustRun(0, "--db", dbPath, "backup", "--dir", backupDir)
 		mustContain("backup", stdout, "Backup saved (2 links): "+backupDir)
-		backups, err := filepath.Glob(filepath.Join(backupDir, "bmark-backup-*.json"))
+		backups, err := filepath.Glob(filepath.Join(backupDir, "bmark-tui-backup-*.json"))
 		if err != nil || len(backups) != 1 {
 			t.Fatalf("backup files = %v (err=%v), want 1", backups, err)
 		}
@@ -230,7 +230,7 @@ func TestBinarySmoke(t *testing.T) {
 			"Dry run import completed: created=0, updated=0, skipped=2, failed=0")
 
 		stdout, _ = mustRun(0, "--db", dbPath, "rm", "smoke")
-		mustContain("soft delete", stdout, "Removed alias: smoke", "Restore with: bmark add")
+		mustContain("soft delete", stdout, "Removed alias: smoke", "Restore with: bmark-tui add")
 
 		stdout, _ = mustRun(1, "--db", dbPath, "get", "smoke")
 		mustContain("deleted get", stdout, "No link found for alias: smoke")
@@ -255,10 +255,10 @@ func TestBinarySmoke(t *testing.T) {
 
 func filteredEnv() []string {
 	drop := map[string]bool{
-		"BMARK_DB_PATH":      true,
+		"BMARK_TUI_DB_PATH":  true,
 		"TURSO_DATABASE_URL": true,
 		"TURSO_AUTH_TOKEN":   true,
-		"BMARK_SYNC_KEY":     true,
+		"BMARK_TUI_SYNC_KEY": true,
 		"NO_COLOR":           true,
 		"FORCE_COLOR":        true,
 		"CLICOLOR":           true,

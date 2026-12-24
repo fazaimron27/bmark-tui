@@ -5,34 +5,31 @@ import (
 	"strings"
 )
 
-// FishScript returns the fish completion script generated from the spec. It
-// emits both the legacy `mix bmark` wrapper surface and the direct `bmark`
-// surface, matching the Elixir reference (with the added `tui` command).
+// FishScript returns the fish completion script generated from the spec for
+// the direct `bmark-tui` command surface.
 func FishScript() string {
 	parts := []string{
-		predicateFns("mix", []string{"mix", "bmark"}, 2, 3),
-		predicateFns("direct", []string{"bmark"}, 1, 2),
+		predicateFns("direct", []string{"bmark-tui"}, 1, 2),
 		aliasesHelperFn(),
-		completeBlock("mix", "mix"),
-		completeBlock("bmark", "direct"),
+		completeBlock("bmark-tui", "direct"),
 	}
 	return strings.Join(parts, "\n")
 }
 
-func predicateFns(prefix string, leading []string, mixWord, cmdIndex int) string {
+func predicateFns(prefix string, leading []string, commandWord, cmdIndex int) string {
 	var b strings.Builder
 
-	b.WriteString("function __fish_bmark_" + prefix + "_is_subcommand\n")
+	b.WriteString("function __fish_bmark_tui_" + prefix + "_is_subcommand\n")
 	b.WriteString("    set -l words (commandline -opc)\n\n")
 	fmt.Fprintf(&b, "    if test (count $words) -lt %d\n        return 1\n    end\n", cmdIndex)
 	writeLeadingChecks(&b, leading)
 	fmt.Fprintf(&b, "\n    contains -- \"$words[%d]\" $argv\nend\n", cmdIndex)
 
-	b.WriteString("\nfunction __fish_bmark_" + prefix + "_needs_subcommand\n")
+	b.WriteString("\nfunction __fish_bmark_tui_" + prefix + "_needs_subcommand\n")
 	b.WriteString("    set -l words (commandline -opc)\n\n")
-	fmt.Fprintf(&b, "    if test (count $words) -lt %d\n        return 1\n    end\n", mixWord)
+	fmt.Fprintf(&b, "    if test (count $words) -lt %d\n        return 1\n    end\n", commandWord)
 	writeLeadingChecks(&b, leading)
-	fmt.Fprintf(&b, "\n    if test (count $words) -eq %d\n        return 0\n    end\n", mixWord)
+	fmt.Fprintf(&b, "\n    if test (count $words) -eq %d\n        return 0\n    end\n", commandWord)
 	fmt.Fprintf(&b, "\n    set -l commands %s\n", strings.Join(AllCommandWords(), " "))
 	fmt.Fprintf(&b, "\n    if contains -- \"$words[%d]\" $commands\n        return 1\n    end\n", cmdIndex)
 	b.WriteString("\n    return 0\nend\n")
@@ -47,14 +44,10 @@ func writeLeadingChecks(b *strings.Builder, leading []string) {
 }
 
 func aliasesHelperFn() string {
-	return `function __fish_bmark_aliases
+	return `function __fish_bmark_tui_aliases
     set -l lines
 
-    if functions -q bmark
-        set lines (bmark list 2>/dev/null)
-    else
-        set lines (mix bmark list 2>/dev/null)
-    end
+    set lines (bmark-tui list 2>/dev/null)
 
     printf '%s\n' $lines \
     | string match -r '^\| [^|]+ \|' \
@@ -66,7 +59,7 @@ end
 }
 
 func completeBlock(command, prefix string) string {
-	needs := "__fish_bmark_" + prefix + "_needs_subcommand"
+	needs := "__fish_bmark_tui_" + prefix + "_needs_subcommand"
 
 	var b strings.Builder
 	fmt.Fprintf(&b, "complete -c %s -n '%s' -f\n", command, needs)
@@ -137,11 +130,11 @@ func savedAliasCompletions(command, prefix string) string {
 	if len(words) == 0 {
 		return ""
 	}
-	predicate := "__fish_bmark_" + prefix + "_is_subcommand " + strings.Join(words, " ")
+	predicate := "__fish_bmark_tui_" + prefix + "_is_subcommand " + strings.Join(words, " ")
 	var b strings.Builder
 	b.WriteString("\n")
 	fmt.Fprintf(&b, "complete -c %s -n '%s' -f\n", command, predicate)
-	fmt.Fprintf(&b, "complete -c %s -n '%s' -a '(__fish_bmark_aliases)' -d 'Saved alias'\n", command, predicate)
+	fmt.Fprintf(&b, "complete -c %s -n '%s' -a '(__fish_bmark_tui_aliases)' -d 'Saved alias'\n", command, predicate)
 	return b.String()
 }
 
@@ -162,5 +155,5 @@ func subvalueCompletions(command, prefix string) string {
 
 func isSubcommandPredicate(prefix string, command CommandSpec) string {
 	words := append([]string{command.Name}, command.Aliases...)
-	return "__fish_bmark_" + prefix + "_is_subcommand " + strings.Join(words, " ")
+	return "__fish_bmark_tui_" + prefix + "_is_subcommand " + strings.Join(words, " ")
 }

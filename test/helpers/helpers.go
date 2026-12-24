@@ -1,4 +1,4 @@
-// Package helpers provides test doubles and small utilities shared by bmark
+// Package helpers provides test doubles and small utilities shared by bmark-tui
 // tests. It must never perform real network, browser, or clipboard actions.
 package helpers
 

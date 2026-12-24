@@ -185,7 +185,7 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "add usage",
 			args: []string{"add", "only-one"},
-			want: "Usage: bmark add <short_alias> <original_url> [--tags <comma_separated_tags>]\n",
+			want: "Usage: bmark-tui add <short_alias> <original_url> [--tags <comma_separated_tags>]\n",
 		},
 		{
 			name:     "edit invalid flags",
@@ -196,7 +196,7 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "edit usage",
 			args: []string{"edit"},
-			want: "Usage: bmark edit <short_alias> [--url <original_url>] [--tags <comma_separated_tags>] [--rename <new_alias>]\n",
+			want: "Usage: bmark-tui edit <short_alias> [--url <original_url>] [--tags <comma_separated_tags>] [--rename <new_alias>]\n",
 		},
 		{
 			name: "edit requires option",
@@ -227,7 +227,7 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "get usage",
 			args: []string{"get"},
-			want: "Usage: bmark get <short_alias> [--json] [--copy]\n",
+			want: "Usage: bmark-tui get <short_alias> [--json] [--copy]\n",
 		},
 		{
 			name:     "open invalid flags",
@@ -243,12 +243,12 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "open search plus positional",
 			args: []string{"open", "gh", "--search", "ecto"},
-			want: "Usage: bmark open [--incognito] <short_alias> | --search <text>\n",
+			want: "Usage: bmark-tui open [--incognito] <short_alias> | --search <text>\n",
 		},
 		{
 			name: "open missing positional",
 			args: []string{"open", "--incognito"},
-			want: "Usage: bmark open [--incognito] <short_alias> | --search <text>\n",
+			want: "Usage: bmark-tui open [--incognito] <short_alias> | --search <text>\n",
 		},
 		{
 			name:     "rm invalid flags",
@@ -259,7 +259,7 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "rm usage",
 			args: []string{"rm"},
-			want: "Usage: bmark rm [--force] <short_alias>\n",
+			want: "Usage: bmark-tui rm [--force] <short_alias>\n",
 		},
 		{
 			name:     "list invalid flags",
@@ -315,7 +315,7 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 			name:     "tags positional",
 			args:     []string{"tags", "extra"},
 			withHelp: true,
-			want:     "Usage: bmark tags [--json]\n",
+			want:     "Usage: bmark-tui tags [--json]\n",
 		},
 		{
 			name:     "export stray flag",
@@ -326,7 +326,7 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "export usage",
 			args: []string{"export"},
-			want: "Usage: bmark export <file_path>\n",
+			want: "Usage: bmark-tui export <file_path>\n",
 		},
 		{
 			name:     "import invalid flags",
@@ -337,7 +337,7 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "import usage",
 			args: []string{"import"},
-			want: "Usage: bmark import <file_path> [--mode <skip|upsert>]\n",
+			want: "Usage: bmark-tui import <file_path> [--mode <skip|upsert>]\n",
 		},
 		{
 			name: "import invalid mode",
@@ -353,7 +353,7 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "backup positional",
 			args: []string{"backup", "extra"},
-			want: "Usage: bmark backup [--dir <directory>]\n",
+			want: "Usage: bmark-tui backup [--dir <directory>]\n",
 		},
 		{
 			name: "backup empty dir",
@@ -369,7 +369,7 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "sync positional",
 			args: []string{"sync", "extra"},
-			want: "Usage: bmark sync [--dry-run]\n",
+			want: "Usage: bmark-tui sync [--dry-run]\n",
 		},
 		{
 			name:     "purge invalid flags",
@@ -380,12 +380,12 @@ func TestValidationMessagesAndHelp(t *testing.T) {
 		{
 			name: "purge positional",
 			args: []string{"purge", "extra"},
-			want: "Usage: bmark purge [--dry-run]\n",
+			want: "Usage: bmark-tui purge [--dry-run]\n",
 		},
 		{
 			name: "completion unsupported shell",
 			args: []string{"completion", "bash"},
-			want: "Usage: bmark completion fish\n",
+			want: "Usage: bmark-tui completion fish\n",
 		},
 	}
 

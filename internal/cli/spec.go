@@ -1,4 +1,4 @@
-// Package cli implements the bmark command-line interface.
+// Package cli implements the bmark-tui command-line interface.
 package cli
 
 // FlagType is the value shape of a CLI flag, mirroring Elixir OptionParser's

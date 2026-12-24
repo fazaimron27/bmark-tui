@@ -23,7 +23,7 @@ func openTestStore(t *testing.T, clock *helpers.FakeClock) *store.Store {
 	if clock == nil {
 		clock = helpers.NewFakeClock(testNow)
 	}
-	path := filepath.Join(t.TempDir(), "bmark.sqlite3")
+	path := filepath.Join(t.TempDir(), "bmark-tui.sqlite3")
 	st, err := store.Open(path, store.WithNow(clock.Now))
 	if err != nil {
 		t.Fatalf("store.Open() error = %v", err)
@@ -181,13 +181,13 @@ func TestBuildBackupFilePath(t *testing.T) {
 
 	location := time.FixedZone("UTC+2", 2*60*60)
 	now := time.Date(2026, 12, 24, 23, 5, 6, 999_000_000, location)
-	want := filepath.Join("backups", "bmark-backup-20261224-210506.json")
+	want := filepath.Join("backups", "bmark-tui-backup-20261224-210506.json")
 	if got := BuildBackupFilePath("backups", now); got != want {
 		t.Fatalf("BuildBackupFilePath() = %q, want %q", got, want)
 	}
 
 	got := BuildBackupFilePath("/tmp/example", testNow)
-	want = filepath.Join("/tmp/example", "bmark-backup-20261224-100000.json")
+	want = filepath.Join("/tmp/example", "bmark-tui-backup-20261224-100000.json")
 	if got != want {
 		t.Fatalf("BuildBackupFilePath() = %q, want %q", got, want)
 	}

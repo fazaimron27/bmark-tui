@@ -20,8 +20,9 @@ type Config struct {
 // and then the process environment. An empty override field falls back to the
 // environment; a non-empty field wins even if it trims to blank.
 //
-// BMARK_SYNC_KEY is only derived after both URL and auth token are present so
-// missing configuration fails fast without paying Argon2id's 64 MiB cost.
+// BMARK_TUI_SYNC_KEY is only derived after both URL and auth token are present
+// so missing configuration fails fast without paying Argon2id's 64 MiB cost.
+// The key derivation salt remains compatible with existing Elixir remotes.
 func Resolve(overrides runtimeconfig.Config) (Config, error) {
 	return resolve(overrides, DeriveKey)
 }
@@ -36,7 +37,7 @@ func resolve(overrides runtimeconfig.Config, derive func(string) []byte) (Config
 		return Config{}, errs.ErrNotConfigured
 	}
 
-	passphrase := strings.TrimSpace(overrideOrEnv(overrides.SyncPassphrase, "BMARK_SYNC_KEY"))
+	passphrase := strings.TrimSpace(overrideOrEnv(overrides.SyncPassphrase, "BMARK_TUI_SYNC_KEY"))
 	var key []byte
 	if passphrase != "" {
 		key = derive(passphrase)

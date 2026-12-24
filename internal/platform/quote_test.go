@@ -50,8 +50,8 @@ func TestQuoteArgWindows(t *testing.T) {
 		{name: "spaces and ampersand", arg: "https://example.com/?a=1&b=2", want: `"https://example.com/?a=1&b=2"`},
 		{name: "embedded quote", arg: `a"b`, want: `"a\"b"`},
 		{name: "backslash before quote", arg: `a\"b`, want: `"a\\\"b"`},
-		{name: "internal backslashes", arg: `C:\Users\bmark`, want: `"C:\Users\bmark"`},
-		{name: "trailing backslash", arg: `C:\Users\bmark\`, want: `"C:\Users\bmark\\"`},
+		{name: "internal backslashes", arg: `C:\Users\bmark-tui`, want: `"C:\Users\bmark-tui"`},
+		{name: "trailing backslash", arg: `C:\Users\bmark-tui\`, want: `"C:\Users\bmark-tui\\"`},
 		{name: "trailing double backslash", arg: `a\\`, want: `"a\\\\"`},
 	}
 

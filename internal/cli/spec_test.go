@@ -131,8 +131,8 @@ func TestSpecUsageAndHelpCoverEveryCommand(t *testing.T) {
 		if !strings.Contains(usage, name) {
 			t.Errorf("usage lines missing command %q", name)
 		}
-		if !strings.Contains(help, "  bmark ") {
-			t.Fatal("help missing bmark usage prefix")
+		if !strings.Contains(help, "  bmark-tui ") {
+			t.Fatal("help missing bmark-tui usage prefix")
 		}
 	}
 	if !strings.Contains(usage, "tui") {

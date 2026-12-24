@@ -40,10 +40,10 @@ func TestRunMalformedEnvFileReturnsOne(t *testing.T) {
 	}
 }
 
-func TestRunRespectsBMARKDBPathAndOpensLazily(t *testing.T) {
+func TestRunRespectsBMARKTUIDBPathAndOpensLazily(t *testing.T) {
 	t.Chdir(t.TempDir())
-	dbPath := filepath.Join(t.TempDir(), "nested", "bmark.sqlite3")
-	t.Setenv("BMARK_DB_PATH", dbPath)
+	dbPath := filepath.Join(t.TempDir(), "nested", "bmark-tui.sqlite3")
+	t.Setenv("BMARK_TUI_DB_PATH", dbPath)
 
 	var stdout, stderr bytes.Buffer
 	if code := run([]string{"help"}, &stdout, &stderr); code != 0 {

@@ -1,4 +1,4 @@
-bmark dev                                                                       
+bmark-tui dev                                                                   
 List | 0 links | sort: alias | search: missing                                  
   ALIAS              URL                             TAGS                 VISITS
 No bookmarks match your filters                                                 

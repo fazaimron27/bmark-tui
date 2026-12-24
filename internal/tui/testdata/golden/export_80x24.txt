@@ -1,4 +1,4 @@
-bmark dev                                                                       
+bmark-tui dev                                                                   
 Export | 4 links | sort: alias                                                  
 Export links                                                                    
                                                                                 

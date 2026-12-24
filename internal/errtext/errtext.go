@@ -76,10 +76,10 @@ func RemoveError(err error) string {
 // RestoreHint builds the shell-quoted add command that recreates link.
 func RestoreHint(link *model.Link, goos string) string {
 	if link == nil {
-		return "Restore with: bmark add <short_alias> <original_url>"
+		return "Restore with: bmark-tui add <short_alias> <original_url>"
 	}
 
-	hint := "Restore with: bmark add " +
+	hint := "Restore with: bmark-tui add " +
 		platform.QuoteArg(link.ShortAlias, goos) + " " +
 		platform.QuoteArg(link.OriginalURL, goos)
 	if tags := strings.TrimSpace(link.Tags); tags != "" {
@@ -186,9 +186,9 @@ func OperationError(operation string, err error) string {
 	case errors.Is(err, errs.ErrNotConfigured):
 		return turso.SetupMessage()
 	case errors.Is(err, errs.ErrRemoteEncrypted):
-		return "The remote database is encrypted. Set BMARK_SYNC_KEY to your passphrase."
+		return "The remote database is encrypted. Set BMARK_TUI_SYNC_KEY to your passphrase."
 	case errors.Is(err, errs.ErrDecryptionFailed):
-		return "Decryption failed — wrong BMARK_SYNC_KEY for this remote database."
+		return "Decryption failed — wrong BMARK_TUI_SYNC_KEY for this remote database."
 	default:
 		var httpErr *turso.HTTPError
 		if errors.As(err, &httpErr) {

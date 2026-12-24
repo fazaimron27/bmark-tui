@@ -1,4 +1,4 @@
-// Package model contains the domain types and validation rules for bmark.
+// Package model contains the domain types and validation rules for bmark-tui.
 //
 // Compatibility invariants: tags are stored as a single comma-delimited string,
 // timestamps are naive UTC values truncated to seconds, and soft-deleted rows

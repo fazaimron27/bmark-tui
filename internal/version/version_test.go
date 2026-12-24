@@ -12,7 +12,7 @@ func TestString(t *testing.T) {
 	Commit = "abc1234"
 	Date = "2026-12-24T00:00:00Z"
 
-	want := "bmark v1.2.3 (commit abc1234, built 2026-12-24T00:00:00Z)"
+	want := "bmark-tui v1.2.3 (commit abc1234, built 2026-12-24T00:00:00Z)"
 	if got := String(); got != want {
 		t.Fatalf("String() = %q, want %q", got, want)
 	}

@@ -1,8 +1,8 @@
 // Package config holds runtime configuration and .env loading.
 //
-// The default database path is deliberately ~/.config/bmark/database.sqlite3
-// on every OS so the Go binary can open an existing Elixir-created database
-// without migration or path changes.
+// The default database path is ~/.config/bmark-tui/database.sqlite3 on every
+// OS, separate from the Elixir bmark installation. Existing databases can still
+// be opened explicitly with --db or BMARK_TUI_DB_PATH.
 package config
 
 import (
@@ -13,9 +13,9 @@ import (
 	"time"
 )
 
-// DefaultRelativeDBPath is relative to the user's home directory and matches
-// the Elixir implementation on all platforms.
-const DefaultRelativeDBPath = ".config/bmark/database.sqlite3"
+// DefaultRelativeDBPath is relative to the user's home directory on all
+// platforms.
+const DefaultRelativeDBPath = ".config/bmark-tui/database.sqlite3"
 
 // Config is the runtime configuration shared by CLI and TUI.
 type Config struct {
@@ -45,14 +45,14 @@ func Default() (Config, error) {
 }
 
 // Load builds the default config and applies supported environment overrides.
-// BMARK_DB_PATH overrides the database path when non-empty.
+// BMARK_TUI_DB_PATH overrides the database path when non-empty.
 func Load() (Config, error) {
 	cfg, err := Default()
 	if err != nil {
 		return Config{}, err
 	}
 
-	if override := strings.TrimSpace(os.Getenv("BMARK_DB_PATH")); override != "" {
+	if override := strings.TrimSpace(os.Getenv("BMARK_TUI_DB_PATH")); override != "" {
 		cfg.DBPath = override
 	}
 

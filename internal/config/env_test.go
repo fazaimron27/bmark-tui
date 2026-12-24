@@ -31,7 +31,7 @@ func writeEnvFile(t *testing.T, name, content string) {
 }
 
 func TestLoadEnvLoadsDotEnv(t *testing.T) {
-	const key = "BMARK_TEST_LOAD_FROM_DOTENV"
+	const key = "BMARK_TUI_TEST_LOAD_FROM_DOTENV"
 	t.Chdir(t.TempDir())
 	unsetEnv(t, key)
 	writeEnvFile(t, ".env", key+"=from-dotenv\n")
@@ -45,7 +45,7 @@ func TestLoadEnvLoadsDotEnv(t *testing.T) {
 }
 
 func TestLoadEnvDoesNotOverrideProcessEnv(t *testing.T) {
-	const key = "BMARK_TEST_DOES_NOT_OVERRIDE"
+	const key = "BMARK_TUI_TEST_DOES_NOT_OVERRIDE"
 	t.Chdir(t.TempDir())
 	unsetEnv(t, key)
 	t.Setenv(key, "from-process")
@@ -60,7 +60,7 @@ func TestLoadEnvDoesNotOverrideProcessEnv(t *testing.T) {
 }
 
 func TestLoadEnvLocalOverridesDotEnv(t *testing.T) {
-	const key = "BMARK_TEST_LOCAL_OVERRIDES"
+	const key = "BMARK_TUI_TEST_LOCAL_OVERRIDES"
 	t.Chdir(t.TempDir())
 	unsetEnv(t, key)
 	writeEnvFile(t, ".env", key+"=from-dotenv\n")
@@ -75,7 +75,7 @@ func TestLoadEnvLocalOverridesDotEnv(t *testing.T) {
 }
 
 func TestLoadEnvMissingFilesAreNoop(t *testing.T) {
-	const key = "BMARK_TEST_MISSING_FILES"
+	const key = "BMARK_TUI_TEST_MISSING_FILES"
 	t.Chdir(t.TempDir())
 	unsetEnv(t, key)
 
@@ -88,7 +88,7 @@ func TestLoadEnvMissingFilesAreNoop(t *testing.T) {
 }
 
 func TestLoadEnvProcessEnvWinsOverBothFiles(t *testing.T) {
-	const key = "BMARK_TEST_PROCESS_WINS"
+	const key = "BMARK_TUI_TEST_PROCESS_WINS"
 	t.Chdir(t.TempDir())
 	unsetEnv(t, key)
 	t.Setenv(key, "from-process")
@@ -113,7 +113,7 @@ func TestLoadEnvMalformedFileReturnsError(t *testing.T) {
 }
 
 func TestLoadEnvCustomFilesUseLaterPrecedence(t *testing.T) {
-	const key = "BMARK_TEST_CUSTOM_ORDER"
+	const key = "BMARK_TUI_TEST_CUSTOM_ORDER"
 	t.Chdir(t.TempDir())
 	unsetEnv(t, key)
 	writeEnvFile(t, "first.env", key+"=first\n")
@@ -128,7 +128,7 @@ func TestLoadEnvCustomFilesUseLaterPrecedence(t *testing.T) {
 }
 
 func TestLoadEnvIgnoresMissingFileAndLoadsExistingOne(t *testing.T) {
-	const key = "BMARK_TEST_PARTIAL_MISSING"
+	const key = "BMARK_TUI_TEST_PARTIAL_MISSING"
 	t.Chdir(t.TempDir())
 	unsetEnv(t, key)
 	writeEnvFile(t, "present.env", key+"=present\n")

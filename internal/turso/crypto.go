@@ -20,7 +20,9 @@ const (
 	cryptoPrefix  = "bm1:"
 	cryptoIVSize  = 12
 	cryptoTagSize = 16
-	cryptoSalt    = "bmark.turso.sync/v1"
+	// cryptoSalt stays unchanged from the Elixir implementation so existing
+	// encrypted remote databases remain readable by both tools.
+	cryptoSalt = "bmark.turso.sync/v1"
 
 	// Argon2id parameters pinned to match Bmark.Turso.Crypto.derive_key/1:
 	// t=3, m=64 MiB (argon2_elixir m_cost=16 => 2^16 KiB), p=1, hashlen=32.

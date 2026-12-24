@@ -52,7 +52,7 @@ func newCLIHarness(t *testing.T) *cliHarness {
 	t.Helper()
 	return &cliHarness{
 		t:         t,
-		dbPath:    filepath.Join(t.TempDir(), "nested", "bmark.sqlite3"),
+		dbPath:    filepath.Join(t.TempDir(), "nested", "bmark-tui.sqlite3"),
 		clock:     testhelpers.NewFakeClock(harnessNow),
 		opener:    &testhelpers.FakeOpener{},
 		clipboard: &testhelpers.FakeClipboard{},
@@ -454,7 +454,7 @@ func TestTUICommand(t *testing.T) {
 		if result.Code != 1 {
 			t.Fatalf("Execute() = %d, want 1", result.Code)
 		}
-		if result.Stdout != "Usage: bmark tui\n" {
+		if result.Stdout != "Usage: bmark-tui tui\n" {
 			t.Fatalf("stdout = %q, want tui usage", result.Stdout)
 		}
 	})
@@ -529,7 +529,7 @@ func TestNewRootCommandConventions(t *testing.T) {
 	if !root.CompletionOptions.DisableDefaultCmd {
 		t.Fatal("DisableDefaultCmd = false, want true")
 	}
-	if root.Use != "bmark" {
-		t.Fatalf("Use = %q, want bmark", root.Use)
+	if root.Use != "bmark-tui" {
+		t.Fatalf("Use = %q, want bmark-tui", root.Use)
 	}
 }

@@ -238,7 +238,7 @@ func noColorValue(value string) bool {
 // default dependencies, runs the TUI, and closes the store on return.
 func RunDefault(ctx context.Context, cfg config.Config, opener platform.Opener, clipboard platform.Clipboard) error {
 	if !platform.IsTTY() {
-		return errors.New("bmark tui requires an interactive terminal")
+		return errors.New("bmark-tui tui requires an interactive terminal")
 	}
 	deps, err := NewDefaultDeps(cfg, opener, clipboard)
 	if err != nil {

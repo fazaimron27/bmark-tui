@@ -11,14 +11,14 @@ func TestDefaultDBPath(t *testing.T) {
 	t.Parallel()
 
 	got := defaultDBPath("/home/example")
-	want := filepath.Join("/home/example", ".config", "bmark", "database.sqlite3")
+	want := filepath.Join("/home/example", ".config", "bmark-tui", "database.sqlite3")
 	if got != want {
 		t.Fatalf("defaultDBPath() = %q, want %q", got, want)
 	}
 }
 
 func TestLoadUsesDefaultDBPathWhenOverrideBlank(t *testing.T) {
-	t.Setenv("BMARK_DB_PATH", "   ")
+	t.Setenv("BMARK_TUI_DB_PATH", "   ")
 
 	cfg, err := Load()
 	if err != nil {
@@ -29,22 +29,41 @@ func TestLoadUsesDefaultDBPathWhenOverrideBlank(t *testing.T) {
 	if err != nil {
 		t.Fatalf("UserHomeDir() error = %v", err)
 	}
-	want := filepath.Join(home, ".config", "bmark", "database.sqlite3")
+	want := filepath.Join(home, ".config", "bmark-tui", "database.sqlite3")
 	if cfg.DBPath != want {
 		t.Fatalf("Load().DBPath = %q, want %q", cfg.DBPath, want)
 	}
 }
 
 func TestLoadAppliesDBPathOverride(t *testing.T) {
-	t.Setenv("BMARK_DB_PATH", "  /tmp/bmark-test.sqlite3  ")
+	t.Setenv("BMARK_TUI_DB_PATH", "  /tmp/bmark-tui-test.sqlite3  ")
 
 	cfg, err := Load()
 	if err != nil {
 		t.Fatalf("Load() error = %v", err)
 	}
 
-	if cfg.DBPath != "/tmp/bmark-test.sqlite3" {
+	if cfg.DBPath != "/tmp/bmark-tui-test.sqlite3" {
 		t.Fatalf("Load().DBPath = %q, want trimmed override", cfg.DBPath)
+	}
+}
+
+func TestLoadIgnoresLegacyDBPathEnv(t *testing.T) {
+	t.Setenv("BMARK_TUI_DB_PATH", "")
+	t.Setenv("BMARK_DB_PATH", "/tmp/legacy-bmark.sqlite3")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatalf("Load() error = %v", err)
+	}
+
+	home, err := os.UserHomeDir()
+	if err != nil {
+		t.Fatalf("UserHomeDir() error = %v", err)
+	}
+	want := filepath.Join(home, ".config", "bmark-tui", "database.sqlite3")
+	if cfg.DBPath != want {
+		t.Fatalf("Load().DBPath = %q, want %q (legacy env must be ignored)", cfg.DBPath, want)
 	}
 }
 

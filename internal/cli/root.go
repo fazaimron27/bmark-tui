@@ -1,4 +1,4 @@
-// Package cli implements the bmark command-line interface.
+// Package cli implements the bmark-tui command-line interface.
 package cli
 
 import (
@@ -92,7 +92,7 @@ func (d Deps) withDefaults() Deps {
 	return d
 }
 
-// NewRootCommand builds the root Cobra command with bmark's silence and
+// NewRootCommand builds the root Cobra command with bmark-tui's silence and
 // completion conventions applied. Execute uses the spec-driven dispatcher for
 // exact OptionParser-compatible parsing; this constructor keeps Cobra's
 // defaults disabled and exposes the root metadata for tests/tools.
@@ -100,9 +100,9 @@ func NewRootCommand(deps Deps) *cobra.Command {
 	deps = deps.withDefaults()
 
 	root := &cobra.Command{
-		Use:           "bmark",
+		Use:           "bmark-tui",
 		Short:         "Fast local shortlink and bookmark manager",
-		Long:          "bmark - local bookmark manager",
+		Long:          "bmark-tui - local bookmark manager",
 		Version:       version.String(),
 		Args:          cobra.NoArgs,
 		SilenceErrors: true,
@@ -285,7 +285,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 			return err
 		}
 		if !a.deps.IsTTY() {
-			_, _ = fmt.Fprintln(a.stdout, "bmark tui requires an interactive terminal")
+			_, _ = fmt.Fprintln(a.stdout, "bmark-tui tui requires an interactive terminal")
 			return errInvalidCommand
 		}
 		if err := a.deps.RunTUI(ctx, a.deps.Config); err != nil {

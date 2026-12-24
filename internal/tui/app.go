@@ -709,12 +709,12 @@ func (m *Model) bodyHeight() int {
 func (m *Model) versionLabel() string {
 	version := strings.TrimSpace(m.deps.Version)
 	if version == "" {
-		return "bmark"
+		return "bmark-tui"
 	}
-	if strings.HasPrefix(version, "bmark ") || version == "bmark" {
+	if strings.HasPrefix(version, "bmark-tui ") || version == "bmark-tui" {
 		return version
 	}
-	return "bmark " + version
+	return "bmark-tui " + version
 }
 
 func (m *Model) viewName() string {

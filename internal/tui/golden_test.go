@@ -274,8 +274,8 @@ func TestViewGoldens(t *testing.T) {
 			if !view.AltScreen {
 				t.Fatal("View().AltScreen = false")
 			}
-			if view.WindowTitle != "bmark" {
-				t.Fatalf("View().WindowTitle = %q, want bmark", view.WindowTitle)
+			if view.WindowTitle != "bmark-tui" {
+				t.Fatalf("View().WindowTitle = %q, want bmark-tui", view.WindowTitle)
 			}
 			got := view.Content
 			if strings.Contains(got, "\x1b") {

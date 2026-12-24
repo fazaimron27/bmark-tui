@@ -20,7 +20,7 @@ import (
 func TestMain(m *testing.M) {
 	_ = os.Unsetenv("TURSO_DATABASE_URL")
 	_ = os.Unsetenv("TURSO_AUTH_TOKEN")
-	_ = os.Unsetenv("BMARK_SYNC_KEY")
+	_ = os.Unsetenv("BMARK_TUI_SYNC_KEY")
 	os.Exit(m.Run())
 }
 
@@ -133,7 +133,7 @@ func testConfig() runtimeconfig.Config {
 func newSyncStore(t *testing.T) (*store.Store, func() (*store.Store, error)) {
 	t.Helper()
 	now := time.Date(2026, 7, 11, 21, 27, 40, 0, time.UTC)
-	path := filepath.Join(t.TempDir(), "bmark.sqlite3")
+	path := filepath.Join(t.TempDir(), "bmark-tui.sqlite3")
 	st, err := store.Open(path, store.WithNow(func() time.Time { return now }))
 	if err != nil {
 		t.Fatalf("store.Open() error = %v", err)

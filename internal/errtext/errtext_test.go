@@ -33,13 +33,13 @@ func TestOperationError(t *testing.T) {
 			name:      "remote encrypted",
 			operation: "sync",
 			err:       errs.ErrRemoteEncrypted,
-			want:      "The remote database is encrypted. Set BMARK_SYNC_KEY to your passphrase.",
+			want:      "The remote database is encrypted. Set BMARK_TUI_SYNC_KEY to your passphrase.",
 		},
 		{
 			name:      "decryption failed",
 			operation: "purge",
 			err:       errs.ErrDecryptionFailed,
-			want:      "Decryption failed — wrong BMARK_SYNC_KEY for this remote database.",
+			want:      "Decryption failed — wrong BMARK_TUI_SYNC_KEY for this remote database.",
 		},
 		{
 			name:      "http 401",
@@ -180,7 +180,7 @@ func TestActionMessages(t *testing.T) {
 func TestRestoreHint(t *testing.T) {
 	t.Parallel()
 
-	if got := RestoreHint(nil, "linux"); got != "Restore with: bmark add <short_alias> <original_url>" {
+	if got := RestoreHint(nil, "linux"); got != "Restore with: bmark-tui add <short_alias> <original_url>" {
 		t.Fatalf("RestoreHint(nil) = %q", got)
 	}
 
@@ -190,7 +190,7 @@ func TestRestoreHint(t *testing.T) {
 		Tags:        "dev,go",
 	}
 	posix := RestoreHint(link, "linux")
-	wantPOSIX := "Restore with: bmark add 'it'\\''s' 'https://example.com/a?b=1&c=2' --tags 'dev,go'"
+	wantPOSIX := "Restore with: bmark-tui add 'it'\\''s' 'https://example.com/a?b=1&c=2' --tags 'dev,go'"
 	if posix != wantPOSIX {
 		t.Fatalf("RestoreHint(posix) = %q, want %q", posix, wantPOSIX)
 	}

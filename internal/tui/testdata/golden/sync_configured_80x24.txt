@@ -1,4 +1,4 @@
-bmark dev                                                                       
+bmark-tui dev                                                                   
 Sync | 4 links | sort: alias                                                    
 Sync                                                                            
 Remote: configured (demo.turso.io)                                              

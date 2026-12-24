@@ -21,7 +21,7 @@ func Run(ctx context.Context, deps Deps) (err error) {
 		}()
 	}
 	if deps.IsTTY != nil && !deps.IsTTY() {
-		return errors.New("bmark tui requires an interactive terminal")
+		return errors.New("bmark-tui tui requires an interactive terminal")
 	}
 
 	model := newModel(ctx, deps)

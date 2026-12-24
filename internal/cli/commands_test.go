@@ -635,7 +635,7 @@ func TestRmCommand(t *testing.T) {
 
 		result := h.run("rm", "tmp")
 		want := "Removed alias: tmp\n" +
-			"Restore with: bmark add 'tmp' 'https://example.com/path?a=1&b=2' --tags 'a,b'\n"
+			"Restore with: bmark-tui add 'tmp' 'https://example.com/path?a=1&b=2' --tags 'a,b'\n"
 		assertResult(t, result, 0, want, "")
 		if h.countTombstones() != 1 {
 			t.Fatalf("tombstones = %d, want 1", h.countTombstones())
@@ -651,7 +651,7 @@ func TestRmCommand(t *testing.T) {
 
 		result := h.run("rm", "tmp")
 		want := "Removed alias: tmp\n" +
-			"Restore with: bmark add 'tmp' 'https://example.com'\n"
+			"Restore with: bmark-tui add 'tmp' 'https://example.com'\n"
 		assertResult(t, result, 0, want, "")
 		if strings.Contains(result.Stdout, "--tags") {
 			t.Fatalf("stdout = %q, must not contain --tags", result.Stdout)
@@ -666,7 +666,7 @@ func TestRmCommand(t *testing.T) {
 
 		result := h.run("rm", alias)
 		want := "Removed alias: " + alias + "\n" +
-			"Restore with: bmark add " +
+			"Restore with: bmark-tui add " +
 			platform.QuoteArg(alias, "linux") + " " +
 			platform.QuoteArg(url, "linux") + " --tags " +
 			platform.QuoteArg("dev", "linux") + "\n"
@@ -680,7 +680,7 @@ func TestRmCommand(t *testing.T) {
 		hWindows.createLink("tmp", "https://example.com/?a=1&b=2", "dev", 0)
 		result = hWindows.run("rm", "tmp")
 		want = "Removed alias: tmp\n" +
-			"Restore with: bmark add " +
+			"Restore with: bmark-tui add " +
 			platform.QuoteArg("tmp", "windows") + " " +
 			platform.QuoteArg("https://example.com/?a=1&b=2", "windows") + " --tags " +
 			platform.QuoteArg("dev", "windows") + "\n"
@@ -696,7 +696,7 @@ func TestRmCommand(t *testing.T) {
 
 		result := h.run("rm", "--force", "tmp")
 		want := "Force-removed alias: tmp\n" +
-			"Restore with: bmark add 'tmp' 'https://example.com' --tags 'dev'\n"
+			"Restore with: bmark-tui add 'tmp' 'https://example.com' --tags 'dev'\n"
 		assertResult(t, result, 0, want, "")
 		if h.countTombstones() != 0 {
 			t.Fatalf("tombstones = %d, want 0", h.countTombstones())
@@ -712,7 +712,7 @@ func TestRmCommand(t *testing.T) {
 
 		result := h.run("rm", "--force", "tmp")
 		want := "Force-removed alias: tmp\n" +
-			"Restore with: bmark add <short_alias> <original_url>\n"
+			"Restore with: bmark-tui add <short_alias> <original_url>\n"
 		assertResult(t, result, 0, want, "")
 		if h.countTombstones() != 0 {
 			t.Fatalf("tombstones = %d, want 0", h.countTombstones())
@@ -1073,7 +1073,7 @@ func TestBackupCommand(t *testing.T) {
 		dir := filepath.Join(t.TempDir(), "backups")
 
 		result := h.run("backup", "--dir", dir)
-		wantPath := filepath.Join(dir, "bmark-backup-20260711-212740.json")
+		wantPath := filepath.Join(dir, "bmark-tui-backup-20260711-212740.json")
 		assertResult(t, result, 0, "Backup saved (2 links): "+wantPath+"\n", "")
 
 		content, err := os.ReadFile(wantPath)
@@ -1180,12 +1180,12 @@ func TestSyncCommand(t *testing.T) {
 			{
 				name: "remote encrypted",
 				err:  errs.ErrRemoteEncrypted,
-				want: "The remote database is encrypted. Set BMARK_SYNC_KEY to your passphrase.\n",
+				want: "The remote database is encrypted. Set BMARK_TUI_SYNC_KEY to your passphrase.\n",
 			},
 			{
 				name: "decryption failed",
 				err:  errs.ErrDecryptionFailed,
-				want: "Decryption failed — wrong BMARK_SYNC_KEY for this remote database.\n",
+				want: "Decryption failed — wrong BMARK_TUI_SYNC_KEY for this remote database.\n",
 			},
 			{
 				name: "http 401",
@@ -1325,12 +1325,12 @@ func TestPurgeCommand(t *testing.T) {
 			{
 				name: "remote encrypted",
 				err:  errs.ErrRemoteEncrypted,
-				want: "The remote database is encrypted. Set BMARK_SYNC_KEY to your passphrase.\n",
+				want: "The remote database is encrypted. Set BMARK_TUI_SYNC_KEY to your passphrase.\n",
 			},
 			{
 				name: "decryption failed",
 				err:  errs.ErrDecryptionFailed,
-				want: "Decryption failed — wrong BMARK_SYNC_KEY for this remote database.\n",
+				want: "Decryption failed — wrong BMARK_TUI_SYNC_KEY for this remote database.\n",
 			},
 			{
 				name: "http 401",
@@ -1377,7 +1377,7 @@ func TestCompletionCommandDoesNotOpenStore(t *testing.T) {
 	}
 
 	result = h.run("completion", "bash")
-	assertResult(t, result, 1, "Usage: bmark completion fish\n", "")
+	assertResult(t, result, 1, "Usage: bmark-tui completion fish\n", "")
 	if h.dbExists() {
 		t.Fatal("completion bash created a database file")
 	}

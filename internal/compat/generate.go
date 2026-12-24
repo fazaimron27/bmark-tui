@@ -1,7 +1,7 @@
 // Package compat generates reverse-interop fixtures for the Elixir oracle.
 //
 // The generator is a development/verification helper, not part of the shipped
-// bmark binary. It writes a Go-created SQLite database, Go-produced encryption
+// bmark-tui binary. It writes a Go-created SQLite database, Go-produced encryption
 // envelopes, and Go-built Hrana request bodies so the Elixir verifier script
 // (scripts/verify_go_interop.exs in the reference repository) can assert that
 // Elixir can read and verify everything Go produces.

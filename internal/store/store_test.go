@@ -20,7 +20,7 @@ func openTestStore(t *testing.T, clock *helpers.FakeClock) *Store {
 	if clock == nil {
 		clock = helpers.NewFakeClock(testNow)
 	}
-	path := filepath.Join(t.TempDir(), "nested", "bmark.sqlite3")
+	path := filepath.Join(t.TempDir(), "nested", "bmark-tui.sqlite3")
 	st, err := Open(path, WithNow(clock.Now))
 	if err != nil {
 		t.Fatalf("Open() error = %v", err)

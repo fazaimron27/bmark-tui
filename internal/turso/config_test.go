@@ -15,7 +15,7 @@ func clearTursoEnv(t *testing.T) {
 	t.Helper()
 	t.Setenv("TURSO_DATABASE_URL", "")
 	t.Setenv("TURSO_AUTH_TOKEN", "")
-	t.Setenv("BMARK_SYNC_KEY", "")
+	t.Setenv("BMARK_TUI_SYNC_KEY", "")
 }
 
 func TestNormalizeURL(t *testing.T) {
@@ -99,7 +99,7 @@ func TestResolve(t *testing.T) {
 		clearTursoEnv(t)
 		t.Setenv("TURSO_DATABASE_URL", "https://from-env.turso.io")
 		t.Setenv("TURSO_AUTH_TOKEN", "env-token")
-		t.Setenv("BMARK_SYNC_KEY", "env-pass")
+		t.Setenv("BMARK_TUI_SYNC_KEY", "env-pass")
 
 		var derivedFor string
 		cfg, err := resolve(runtimeconfig.Config{
@@ -134,10 +134,24 @@ func TestResolve(t *testing.T) {
 		}
 	})
 
+	t.Run("ignores legacy sync key env", func(t *testing.T) {
+		clearTursoEnv(t)
+		t.Setenv("TURSO_DATABASE_URL", "https://db.turso.io")
+		t.Setenv("TURSO_AUTH_TOKEN", "tok")
+		t.Setenv("BMARK_SYNC_KEY", "legacy-pass")
+		cfg, err := Resolve(runtimeconfig.Config{})
+		if err != nil {
+			t.Fatalf("Resolve() error = %v", err)
+		}
+		if cfg.EncryptionKey != nil {
+			t.Fatalf("EncryptionKey = %v, want nil (legacy env must be ignored)", cfg.EncryptionKey)
+		}
+	})
+
 	t.Run("key derivation only on complete config", func(t *testing.T) {
 		clearTursoEnv(t)
 		t.Setenv("TURSO_DATABASE_URL", "https://db.turso.io")
-		t.Setenv("BMARK_SYNC_KEY", "pass")
+		t.Setenv("BMARK_TUI_SYNC_KEY", "pass")
 
 		calls := 0
 		_, err := resolve(runtimeconfig.Config{}, func(string) []byte {
@@ -171,7 +185,7 @@ func TestResolve(t *testing.T) {
 		clearTursoEnv(t)
 		t.Setenv("TURSO_DATABASE_URL", "https://db.turso.io")
 		t.Setenv("TURSO_AUTH_TOKEN", "tok")
-		t.Setenv("BMARK_SYNC_KEY", "   ")
+		t.Setenv("BMARK_TUI_SYNC_KEY", "   ")
 		calls := 0
 		cfg, err := resolve(runtimeconfig.Config{}, func(string) []byte {
 			calls++

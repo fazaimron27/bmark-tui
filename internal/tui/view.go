@@ -12,7 +12,7 @@ import (
 func (m *Model) View() tea.View {
 	v := tea.NewView(m.render())
 	v.AltScreen = true
-	v.WindowTitle = "bmark"
+	v.WindowTitle = "bmark-tui"
 	return v
 }
 

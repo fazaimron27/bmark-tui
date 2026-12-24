@@ -1,4 +1,4 @@
-bmark dev                                                                       
+bmark-tui dev                                                                   
 List | 4 links | sort: alias | [|] loading                                      
   ALIAS              URL                             TAGS                 VISITS
 > alpha              https://alpha.example.com/docs  dev,go                    3

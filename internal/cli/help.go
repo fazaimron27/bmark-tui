@@ -5,14 +5,14 @@ import (
 	"strings"
 )
 
-// HelpText returns the bmark usage/help text generated from the spec.
+// HelpText returns the bmark-tui usage/help text generated from the spec.
 func HelpText() string {
 	var b strings.Builder
-	b.WriteString("bmark - local bookmark manager\n")
+	b.WriteString("bmark-tui - local bookmark manager\n")
 	b.WriteString("\n")
 	b.WriteString("Usage:\n")
 	for _, usage := range UsageLines() {
-		b.WriteString("  bmark ")
+		b.WriteString("  bmark-tui ")
 		b.WriteString(usage)
 		b.WriteByte('\n')
 	}

@@ -1,4 +1,4 @@
-bmark dev                                                                       
+bmark-tui dev                                                                   
 Help | 4 links | sort: alias                                                    
 Global                                                                          
   ?                     Toggle help overlay                                     

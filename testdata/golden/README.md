@@ -1,8 +1,8 @@
 # Golden fixtures
 
 `help.golden` and `completion_fish.golden` pin the Go binary's help text
-(`bmark` prefix plus the added `tui` command) and fish completion script
-(legacy `mix bmark` plus direct `bmark` blocks). `link.json.golden`,
+(`bmark-tui` prefix plus the `tui` command) and direct-only fish completion
+script. `link.json.golden`,
 `links.json.golden`, `tags.json.golden`, `list_table.golden`, and
 `tags_table.golden` pin the JSON/table output shapes.
 

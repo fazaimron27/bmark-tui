@@ -1,4 +1,4 @@
-// Package errs defines sentinel errors shared by bmark packages and mapped to
+// Package errs defines sentinel errors shared by bmark-tui packages and mapped to
 // exit codes and user-facing messages by the CLI.
 package errs
 

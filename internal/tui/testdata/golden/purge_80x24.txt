@@ -1,4 +1,4 @@
-bmark dev                                                                       
+bmark-tui dev                                                                   
 Purge | 4 links | sort: alias                                                   
 Purge                                                                           
 Permanently deletes soft-deleted tombstones locally and remotely.               
