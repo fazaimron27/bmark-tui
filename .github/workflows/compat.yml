@@ -1,0 +1,60 @@
+name: Compat (Elixir oracle)
+
+# Optional/nightly cross-language verification. Requires the Elixir reference
+# repository at the pinned commit; the hermetic fixture tests run in ci.yml.
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 3 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  reverse-interop:
+    name: Go -> Elixir interop
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/checkout@v7
+        with:
+          repository: fazaimron27/bmark
+          ref: 01b1e928119ddba5ea57aeb811b3cfac172b06b4
+          path: elixir
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - uses: erlef/setup-beam@v1
+        with:
+          otp-version: "26"
+          elixir-version: "1.19.7"
+
+      - name: Install build tools for argon2 NIF
+        run: sudo apt-get update && sudo apt-get install -y build-essential
+
+      - name: Compile Elixir reference
+        working-directory: elixir
+        env:
+          MIX_ENV: test
+        run: |
+          mix local.hex --force
+          mix local.rebar --force
+          mix deps.get
+          mix deps.compile
+          mix compile
+
+      - name: Run Go compatibility tests
+        run: go test -count=1 ./internal/compat/... ./internal/turso/... ./internal/sync/...
+
+      - name: Generate Go reverse-interop fixtures
+        run: go run ./internal/compat/cmd/compatgen -out "$RUNNER_TEMP/interop"
+
+      - name: Verify with Elixir oracle
+        working-directory: elixir
+        env:
+          MIX_ENV: test
+        run: mix run --no-start ../testdata/compat/scripts/verify_go_interop.exs "$RUNNER_TEMP/interop"

@@ -9,6 +9,33 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    name: lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Check formatting
+        run: test -z "$(gofmt -l .)"
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Lint
+        uses: golangci/golangci-lint-action@v10
+        with:
+          version: v2.16.0
+
+      - name: Check go.mod/go.sum are tidy
+        run: |
+          go mod tidy
+          git diff --exit-code go.mod go.sum
+
   test:
     name: test (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
@@ -24,22 +51,9 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Check formatting
+      - name: Test with race detector and coverage
         if: runner.os == 'Linux'
-        run: test -z "$(gofmt -l .)"
-
-      - name: Vet
-        run: go vet ./...
-
-      - name: Lint
-        if: runner.os == 'Linux'
-        uses: golangci/golangci-lint-action@v10
-        with:
-          version: v2.16.0
-
-      - name: Test with race detector
-        if: runner.os == 'Linux'
-        run: go test -race ./...
+        run: go test -race -coverprofile=coverage.out ./...
 
       - name: Test
         if: runner.os != 'Linux'
@@ -48,8 +62,42 @@ jobs:
       - name: Build
         run: go build ./...
 
+      - name: Binary smoke test
+        run: go test -tags=smoke -count=1 ./test/smoke
+
+  tui:
+    name: tui
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: TUI model/view tests with race detector
+        run: go test -race -count=1 ./internal/tui ./internal/errtext
+
+  compat:
+    name: compat-fixtures
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Go compatibility fixture tests
+        run: go test -count=1 ./internal/compat/... ./internal/turso/... ./internal/sync/...
+
+      - name: Generate reverse-interop fixtures
+        run: go run ./internal/compat/cmd/compatgen -out "$RUNNER_TEMP/interop"
+
   cross-compile:
-    name: cross-compile
+    name: cross-compile (${{ matrix.goos }}/${{ matrix.goarch }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -65,6 +113,8 @@ jobs:
             goarch: arm64
           - goos: windows
             goarch: amd64
+          - goos: windows
+            goarch: arm64
     steps:
       - uses: actions/checkout@v7
 
