@@ -12,12 +12,11 @@ import (
 
 	"github.com/fazaimron27/bmark-tui/internal/backup"
 	"github.com/fazaimron27/bmark-tui/internal/errs"
+	"github.com/fazaimron27/bmark-tui/internal/errtext"
 	"github.com/fazaimron27/bmark-tui/internal/model"
-	"github.com/fazaimron27/bmark-tui/internal/platform"
 	"github.com/fazaimron27/bmark-tui/internal/purge"
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
-	"github.com/fazaimron27/bmark-tui/internal/turso"
 )
 
 type app struct {
@@ -37,7 +36,7 @@ func (a *app) goos() string {
 func (a *app) openStore() (*store.Store, error) {
 	st, err := store.Open(a.deps.Config.DBPath, store.WithNow(a.deps.Config.Now))
 	if err != nil {
-		_, _ = fmt.Fprintf(a.stdout, "Failed to open database: %v\n", err)
+		_, _ = fmt.Fprintln(a.stdout, errtext.DatabaseOpenError(err))
 		return nil, err
 	}
 	return st, nil
@@ -57,11 +56,11 @@ func (a *app) add(ctx context.Context, opts addOptions) error {
 		VisitCount:  0,
 	})
 	if err != nil {
-		_, _ = fmt.Fprintf(a.stdout, "Failed to save link: %v\n", err)
+		_, _ = fmt.Fprintln(a.stdout, errtext.SaveError(err))
 		return err
 	}
 
-	_, _ = fmt.Fprintf(a.stdout, "Saved %s -> %s\n", link.ShortAlias, link.OriginalURL)
+	_, _ = fmt.Fprintln(a.stdout, errtext.SaveSuccess(link.ShortAlias, link.OriginalURL))
 	return nil
 }
 
@@ -81,14 +80,14 @@ func (a *app) edit(ctx context.Context, opts editOptions) error {
 	link, err := st.UpdateLiveByAlias(ctx, opts.shortAlias, params)
 	if err != nil {
 		if errors.Is(err, errs.ErrNotFound) {
-			_, _ = fmt.Fprintf(a.stdout, "No link found for alias: %s\n", opts.shortAlias)
+			_, _ = fmt.Fprintln(a.stdout, errtext.NotFound(opts.shortAlias))
 			return err
 		}
-		_, _ = fmt.Fprintf(a.stdout, "Failed to update link: %v\n", err)
+		_, _ = fmt.Fprintln(a.stdout, errtext.UpdateError(err))
 		return err
 	}
 
-	_, _ = fmt.Fprintf(a.stdout, "Updated %s -> %s (%s)\n", opts.shortAlias, link.ShortAlias, link.OriginalURL)
+	_, _ = fmt.Fprintln(a.stdout, errtext.UpdateSuccess(opts.shortAlias, link.ShortAlias, link.OriginalURL))
 	return nil
 }
 
@@ -102,7 +101,7 @@ func (a *app) get(ctx context.Context, opts getOptions) error {
 	link, err := st.GetLiveByAlias(ctx, opts.shortAlias)
 	if err != nil {
 		if errors.Is(err, errs.ErrNotFound) {
-			_, _ = fmt.Fprintf(a.stdout, "No link found for alias: %s\n", opts.shortAlias)
+			_, _ = fmt.Fprintln(a.stdout, errtext.NotFound(opts.shortAlias))
 			return err
 		}
 		_, _ = fmt.Fprintf(a.stdout, "Failed to get link: %v\n", err)
@@ -125,10 +124,10 @@ func (a *app) get(ctx context.Context, opts getOptions) error {
 			copyOut = a.stderr
 		}
 		if copyErr := a.deps.Clipboard.Copy(ctx, link.OriginalURL); copyErr != nil {
-			_, _ = fmt.Fprintf(copyOut, "Failed to copy to clipboard: %v\n", copyErr)
+			_, _ = fmt.Fprintln(copyOut, errtext.CopyError(copyErr))
 			return errs.ErrCopyFailed
 		}
-		_, _ = fmt.Fprintln(copyOut, "Copied to clipboard")
+		_, _ = fmt.Fprintln(copyOut, errtext.CopySuccess)
 	}
 
 	return nil
@@ -146,7 +145,7 @@ func (a *app) open(ctx context.Context, opts openOptions) error {
 	if opts.hasSearch {
 		links, err := st.FindRankedLinks(ctx, opts.searchText)
 		if err != nil {
-			_, _ = fmt.Fprintf(a.stdout, "Failed to open link: %v\n", err)
+			_, _ = fmt.Fprintln(a.stdout, errtext.OpenError(err))
 			return err
 		}
 		switch len(links) {
@@ -170,14 +169,14 @@ func (a *app) open(ctx context.Context, opts openOptions) error {
 				_, _ = fmt.Fprintf(a.stdout, "No link found for alias or search: %s\n", opts.alias)
 				return err
 			}
-			_, _ = fmt.Fprintf(a.stdout, "Failed to open link: %v\n", err)
+			_, _ = fmt.Fprintln(a.stdout, errtext.OpenError(err))
 			return err
 		}
 		link = found
 	}
 
 	if err := a.deps.Opener.Open(ctx, link.OriginalURL, opts.incognito); err != nil {
-		_, _ = fmt.Fprintf(a.stdout, "Failed to open link: %v\n", err)
+		_, _ = fmt.Fprintln(a.stdout, errtext.OpenError(err))
 		return err
 	}
 
@@ -186,7 +185,7 @@ func (a *app) open(ctx context.Context, opts openOptions) error {
 		return err
 	}
 
-	_, _ = fmt.Fprintf(a.stdout, "Opened %s -> %s\n", link.ShortAlias, link.OriginalURL)
+	_, _ = fmt.Fprintln(a.stdout, errtext.OpenSuccess(link.ShortAlias, link.OriginalURL))
 	return nil
 }
 
@@ -233,7 +232,7 @@ func (a *app) rm(ctx context.Context, opts rmOptions) error {
 
 	existing, getErr := st.GetLiveByAlias(ctx, opts.shortAlias)
 	if getErr != nil && !errors.Is(getErr, errs.ErrNotFound) {
-		_, _ = fmt.Fprintf(a.stdout, "Failed to remove link: %v\n", getErr)
+		_, _ = fmt.Fprintln(a.stdout, errtext.RemoveError(getErr))
 		return getErr
 	}
 
@@ -244,35 +243,16 @@ func (a *app) rm(ctx context.Context, opts rmOptions) error {
 	}
 	if err != nil {
 		if errors.Is(err, errs.ErrNotFound) {
-			_, _ = fmt.Fprintf(a.stdout, "No link found for alias: %s\n", opts.shortAlias)
+			_, _ = fmt.Fprintln(a.stdout, errtext.NotFound(opts.shortAlias))
 			return err
 		}
-		_, _ = fmt.Fprintf(a.stdout, "Failed to remove link: %v\n", err)
+		_, _ = fmt.Fprintln(a.stdout, errtext.RemoveError(err))
 		return err
 	}
 
-	if opts.force {
-		_, _ = fmt.Fprintf(a.stdout, "Force-removed alias: %s\n", opts.shortAlias)
-	} else {
-		_, _ = fmt.Fprintf(a.stdout, "Removed alias: %s\n", opts.shortAlias)
-	}
-
-	_, _ = fmt.Fprintln(a.stdout, restoreHint(existing, a.goos()))
+	_, _ = fmt.Fprintln(a.stdout, errtext.RemoveSuccess(opts.shortAlias, opts.force))
+	_, _ = fmt.Fprintln(a.stdout, errtext.RestoreHint(existing, a.goos()))
 	return nil
-}
-
-func restoreHint(link *model.Link, goos string) string {
-	if link == nil {
-		return "Restore with: bmark add <short_alias> <original_url>"
-	}
-
-	hint := "Restore with: bmark add " +
-		platform.QuoteArg(link.ShortAlias, goos) + " " +
-		platform.QuoteArg(link.OriginalURL, goos)
-	if tags := strings.TrimSpace(link.Tags); tags != "" {
-		hint += " --tags " + platform.QuoteArg(tags, goos)
-	}
-	return hint
 }
 
 func (a *app) list(ctx context.Context, opts listOptions) error {
@@ -290,7 +270,7 @@ func (a *app) list(ctx context.Context, opts listOptions) error {
 		Sort:   opts.sort,
 	})
 	if err != nil {
-		_, _ = fmt.Fprintf(a.stdout, "Failed to list links: %v\n", err)
+		_, _ = fmt.Fprintln(a.stdout, errtext.ListError(err))
 		return err
 	}
 
@@ -314,7 +294,7 @@ func (a *app) tags(ctx context.Context, opts tagsOptions) error {
 
 	tagCounts, err := st.ListTags(ctx)
 	if err != nil {
-		_, _ = fmt.Fprintf(a.stdout, "Failed to list tags: %v\n", err)
+		_, _ = fmt.Fprintln(a.stdout, errtext.TagsError(err))
 		return err
 	}
 
@@ -338,11 +318,11 @@ func (a *app) export(ctx context.Context, filePath string) error {
 
 	count, err := backup.ExportToFile(ctx, st, filePath)
 	if err != nil {
-		_, _ = fmt.Fprintf(a.stdout, "Failed to export links: %v\n", err)
+		_, _ = fmt.Fprintln(a.stdout, errtext.ExportError(err))
 		return err
 	}
 
-	_, _ = fmt.Fprintf(a.stdout, "Exported %d links to %s\n", count, filePath)
+	_, _ = fmt.Fprintln(a.stdout, errtext.ExportSuccess(count, filePath))
 	return nil
 }
 
@@ -358,22 +338,11 @@ func (a *app) importFile(ctx context.Context, opts importOptions) error {
 		DryRun: opts.dryRun,
 	})
 	if err != nil {
-		switch {
-		case errors.Is(err, errs.ErrFileNotFound):
-			_, _ = fmt.Fprintln(a.stdout, "Import file not found")
-		case errors.Is(err, errs.ErrInvalidJSON):
-			_, _ = fmt.Fprintln(a.stdout, "Import file is not valid JSON")
-		case errors.Is(err, errs.ErrInvalidFormat):
-			_, _ = fmt.Fprintln(a.stdout, "Import JSON must be an array of links or an object with a 'links' array")
-		default:
-			_, _ = fmt.Fprintf(a.stdout, "Failed to import links: %v\n", err)
-		}
+		_, _ = fmt.Fprintln(a.stdout, errtext.ImportError(err))
 		return err
 	}
 
-	prefix := "Import completed"
 	if opts.dryRun {
-		prefix = "Dry run import completed"
 		_, _ = fmt.Fprintln(a.stdout, "Preview:")
 		preview := make([]model.Link, 0, len(result.Preview))
 		for _, row := range result.Preview {
@@ -387,10 +356,7 @@ func (a *app) importFile(ctx context.Context, opts importOptions) error {
 		renderLinks(a.stdout, preview)
 	}
 
-	_, _ = fmt.Fprintf(a.stdout,
-		"%s: created=%d, updated=%d, skipped=%d, failed=%d\n",
-		prefix, result.Created, result.Updated, result.Skipped, result.Failed,
-	)
+	_, _ = fmt.Fprintln(a.stdout, errtext.ImportSummary(opts.dryRun, result))
 	return nil
 }
 
@@ -404,11 +370,11 @@ func (a *app) backup(ctx context.Context, opts backupOptions) error {
 	path := backup.BuildBackupFilePath(opts.dir, a.deps.Config.NowTime())
 	count, err := backup.ExportToFile(ctx, st, path)
 	if err != nil {
-		_, _ = fmt.Fprintf(a.stdout, "Failed to create backup: %v\n", err)
+		_, _ = fmt.Fprintln(a.stdout, errtext.BackupError(err))
 		return err
 	}
 
-	_, _ = fmt.Fprintf(a.stdout, "Backup saved (%d links): %s\n", count, path)
+	_, _ = fmt.Fprintln(a.stdout, errtext.BackupSuccess(count, path))
 	return nil
 }
 
@@ -461,34 +427,5 @@ func (a *app) purge(ctx context.Context, opts dryRunOptions) error {
 }
 
 func (a *app) renderOperationError(operation string, err error) {
-	switch {
-	case errors.Is(err, errs.ErrNotConfigured):
-		_, _ = fmt.Fprintln(a.stdout, turso.SetupMessage())
-	case errors.Is(err, errs.ErrRemoteEncrypted):
-		_, _ = fmt.Fprintln(a.stdout, "The remote database is encrypted. Set BMARK_SYNC_KEY to your passphrase.")
-	case errors.Is(err, errs.ErrDecryptionFailed):
-		_, _ = fmt.Fprintln(a.stdout, "Decryption failed — wrong BMARK_SYNC_KEY for this remote database.")
-	default:
-		var httpErr *turso.HTTPError
-		if errors.As(err, &httpErr) {
-			if httpErr.Status == 401 || httpErr.Status == 403 {
-				_, _ = fmt.Fprintln(a.stdout, turso.AuthErrorMessage())
-				return
-			}
-			_, _ = fmt.Fprintf(a.stdout, "Failed to %s: remote returned HTTP %d. %s\n",
-				operation, httpErr.Status, turso.HTTPErrorDetail(httpErr.Body))
-			return
-		}
-
-		var transportErr *turso.TransportError
-		if errors.As(err, &transportErr) {
-			_, _ = fmt.Fprintf(a.stdout,
-				"Failed to %s: could not reach the remote. Check TURSO_DATABASE_URL and your connection.\n",
-				operation,
-			)
-			return
-		}
-
-		_, _ = fmt.Fprintf(a.stdout, "Failed to %s: %v\n", operation, err)
-	}
+	_, _ = fmt.Fprintln(a.stdout, errtext.OperationError(operation, err))
 }

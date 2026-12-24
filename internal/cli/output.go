@@ -10,6 +10,7 @@ import (
 
 	"github.com/mattn/go-runewidth"
 
+	"github.com/fazaimron27/bmark-tui/internal/errtext"
 	"github.com/fazaimron27/bmark-tui/internal/model"
 	"github.com/fazaimron27/bmark-tui/internal/purge"
 	"github.com/fazaimron27/bmark-tui/internal/store"
@@ -150,24 +151,11 @@ func renderTags(out io.Writer, tags []store.TagCount) {
 }
 
 func renderSyncResult(out io.Writer, result sync.Result) {
-	prefix := "Sync completed"
-	if result.DryRun {
-		prefix = "Dry run sync completed"
-	}
-	_, _ = fmt.Fprintf(out, "%s: pulled=%d, pushed=%d, unchanged=%d\n",
-		prefix, result.Pulled, result.Pushed, result.Unchanged)
+	_, _ = fmt.Fprintln(out, errtext.SyncResult(result))
 }
 
 func renderPurgeResult(out io.Writer, result purge.Result) {
-	prefix := "Purge completed"
-	if result.DryRun {
-		prefix = "Dry run purge completed"
-	}
-	remote := fmt.Sprintf("remote=%d", result.Remote)
-	if !result.RemoteSynced {
-		remote = "remote=skipped (not configured)"
-	}
-	_, _ = fmt.Fprintf(out, "%s: local=%d, %s\n", prefix, result.Local, remote)
+	_, _ = fmt.Fprintln(out, errtext.PurgeResult(result))
 }
 
 func tagList(link model.Link) string {
