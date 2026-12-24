@@ -21,9 +21,10 @@ type linksLoadedMsg struct {
 }
 
 type tagsLoadedMsg struct {
-	reqID uint64
-	tags  []store.TagCount
-	err   error
+	reqID  uint64
+	tags   []store.TagCount
+	counts store.ViewCounts
+	err    error
 }
 
 type searchDebounceMsg struct {

@@ -88,6 +88,9 @@ func (f *fakeStore) ListLinks(_ context.Context, filter store.Filter) ([]model.L
 				continue
 			}
 		}
+		if filter.Untagged && strings.TrimSpace(link.Tags) != "" {
+			continue
+		}
 		if filter.Search != "" {
 			needle := strings.ToLower(filter.Search)
 			haystack := strings.ToLower(link.ShortAlias + " " + link.OriginalURL + " " + link.Tags)
@@ -297,6 +300,29 @@ func (f *fakeStore) ListTags(_ context.Context) ([]store.TagCount, error) {
 	return result, nil
 }
 
+func (f *fakeStore) CountViews(_ context.Context) (store.ViewCounts, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.tagsErr != nil {
+		return store.ViewCounts{}, f.tagsErr
+	}
+	return countViewsForLinks(f.links), nil
+}
+
+func countViewsForLinks(links []model.Link) store.ViewCounts {
+	var counts store.ViewCounts
+	for _, link := range links {
+		if link.DeletedAt != nil {
+			continue
+		}
+		counts.Total++
+		if strings.TrimSpace(link.Tags) == "" {
+			counts.Untagged++
+		}
+	}
+	return counts
+}
+
 func (f *fakeStore) CountTombstones(_ context.Context) (int, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -438,7 +464,7 @@ func loadModel(t *testing.T, m *Model, links []model.Link, tags []store.TagCount
 		t.Fatal("Init returned nil command with store configured")
 	}
 	m.Update(linksLoadedMsg{reqID: m.linksReqID, links: links})
-	m.Update(tagsLoadedMsg{reqID: m.tagsReqID, tags: tags})
+	m.Update(tagsLoadedMsg{reqID: m.tagsReqID, tags: tags, counts: countViewsForLinks(links)})
 }
 
 func keyMsg(k string) tea.KeyPressMsg {

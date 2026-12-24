@@ -596,15 +596,12 @@ func TestTagPickerFlow(t *testing.T) {
 		t.Fatalf("index after down = %d", m.tagPicker.index)
 	}
 	press(m, "pgdown")
-	if m.tagPicker.index != len(m.tags) {
+	if m.tagPicker.index != len(m.tags)+1 {
 		t.Fatalf("index after pgdown = %d", m.tagPicker.index)
 	}
 	press(m, "pgup")
-	if m.tagPicker.index != len(m.tags)-5 {
-		// clamps at 0 when fewer than 5 tags
-		if m.tagPicker.index != 0 {
-			t.Fatalf("index after pgup = %d", m.tagPicker.index)
-		}
+	if m.tagPicker.index != 0 {
+		t.Fatalf("index after pgup = %d", m.tagPicker.index)
 	}
 	press(m, "g") // unbound key is ignored
 	press(m, "home")
@@ -614,45 +611,64 @@ func TestTagPickerFlow(t *testing.T) {
 	press(m, "j")
 	press(m, "j")
 	press(m, "j")
-	press(m, "j") // clamp at All tags+len(tags)
-	if m.tagPicker.index != len(m.tags) {
+	press(m, "j") // clamp at All+Untagged+len(tags)
+	if m.tagPicker.index != len(m.tags)+1 {
 		t.Fatalf("index clamp = %d", m.tagPicker.index)
 	}
-	// Move to first real tag.
-	for i := 0; i < len(m.tags); i++ {
+	// Move to All, then down to the first real tag.
+	for i := 0; i < len(m.tags)+1; i++ {
 		press(m, "k")
 	}
 	if m.tagPicker.index != 0 {
 		t.Fatalf("index at top = %d", m.tagPicker.index)
 	}
 	press(m, "j")
+	press(m, "j")
 	cmd := press(m, "enter")
 	if cmd == nil {
 		t.Fatal("tag select returned nil")
 	}
-	if m.overlay != overlayNone || m.filter.Tag != m.tags[0].Tag {
-		t.Fatalf("tag select overlay=%v tag=%q", m.overlay, m.filter.Tag)
+	if m.overlay != overlayNone || m.filter.Tag != m.tags[0].Tag || m.filter.Untagged {
+		t.Fatalf("tag select overlay=%v tag=%q untagged=%v", m.overlay, m.filter.Tag, m.filter.Untagged)
 	}
 	msg := runFirst(t, cmd).(linksLoadedMsg)
-	if st.lastFilter.Tag != m.tags[0].Tag {
-		t.Fatalf("store tag filter = %q", st.lastFilter.Tag)
+	if st.lastFilter.Tag != m.tags[0].Tag || st.lastFilter.Untagged {
+		t.Fatalf("store tag filter = %+v", st.lastFilter)
 	}
 	pressMsg(m, msg)
 
-	// Reopening selects the active tag; selecting All tags clears it.
+	// Reopening selects the active tag; selecting All clears it.
 	press(m, "f")
-	if m.tagPicker.index != 1 {
+	if m.tagPicker.index != 2 {
 		t.Fatalf("picker did not pre-select active tag: %d", m.tagPicker.index)
 	}
 	press(m, "k")
+	press(m, "k")
 	cmd = press(m, "enter")
-	if m.filter.Tag != "" || cmd == nil {
-		t.Fatalf("All tags did not clear: tag=%q cmd=%v", m.filter.Tag, cmd)
+	if m.filter.Tag != "" || m.filter.Untagged || cmd == nil {
+		t.Fatalf("All did not clear: tag=%q untagged=%v cmd=%v", m.filter.Tag, m.filter.Untagged, cmd)
 	}
 	pressMsg(m, runFirst(t, cmd))
 
+	// Untagged selects links with no tags.
+	press(m, "f")
+	press(m, "j")
+	cmd = press(m, "enter")
+	if !m.filter.Untagged || m.filter.Tag != "" || cmd == nil {
+		t.Fatalf("Untagged not selected: filter=%+v cmd=%v", m.filter, cmd)
+	}
+	msg = runFirst(t, cmd).(linksLoadedMsg)
+	if !st.lastFilter.Untagged || st.lastFilter.Tag != "" {
+		t.Fatalf("store untagged filter = %+v", st.lastFilter)
+	}
+	pressMsg(m, msg)
+	if len(m.links) != 1 || m.links[0].ShortAlias != "gamma" {
+		t.Fatalf("untagged links = %+v", m.links)
+	}
+
 	// Esc and q cancel without changing filter.
 	m.filter.Tag = "dev"
+	m.filter.Untagged = false
 	press(m, "f")
 	press(m, "j")
 	if cmd := press(m, "esc"); cmd != nil {
@@ -668,6 +684,115 @@ func TestTagPickerFlow(t *testing.T) {
 	if m.overlay != overlayNone {
 		t.Fatal("q did not close picker")
 	}
+}
+
+func TestViewsSidebarFlow(t *testing.T) {
+	t.Parallel()
+
+	st := newFakeStore()
+	m := newTestModel(t, Deps{Store: st, InitialWidth: 120, InitialHeight: 40})
+	loadModel(t, m, sampleLinks(), sampleTags())
+
+	if !m.viewsSidebarVisible() {
+		t.Fatal("Views sidebar should be visible at 120 columns")
+	}
+	view := m.render()
+	for _, want := range []string{"VIEWS", "> All", "Untagged", "dev", "(4)", "(1)", "(2)"} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("sidebar missing %q:\n%s", want, view)
+		}
+	}
+
+	// f focuses the sidebar on wide terminals instead of opening the overlay.
+	press(m, "f")
+	if !m.viewFocus || m.overlay != overlayNone {
+		t.Fatalf("f focus=%v overlay=%v", m.viewFocus, m.overlay)
+	}
+
+	// Moving the Views selection applies the filter immediately.
+	cmd := press(m, "j")
+	if !m.filter.Untagged || m.filter.Tag != "" || cmd == nil {
+		t.Fatalf("Untagged selection: filter=%+v cmd=%v", m.filter, cmd)
+	}
+	msg := runFirst(t, cmd).(linksLoadedMsg)
+	if !st.lastFilter.Untagged || st.lastFilter.Tag != "" {
+		t.Fatalf("store filter = %+v", st.lastFilter)
+	}
+	pressMsg(m, msg)
+	if len(m.links) != 1 || m.links[0].ShortAlias != "gamma" {
+		t.Fatalf("untagged links = %+v", m.links)
+	}
+	view = m.render()
+	for _, tag := range m.tags {
+		if !strings.Contains(view, tag.Tag) {
+			t.Fatalf("sidebar lost tag view %q after selecting Untagged:\n%s", tag.Tag, view)
+		}
+	}
+	if !strings.Contains(view, "> Untagged") {
+		t.Fatalf("sidebar did not mark Untagged active:\n%s", view)
+	}
+
+	cmd = press(m, "j")
+	if m.filter.Untagged || m.filter.Tag != "dev" || cmd == nil {
+		t.Fatalf("tag selection: filter=%+v cmd=%v", m.filter, cmd)
+	}
+	pressMsg(m, runFirst(t, cmd))
+	if len(m.links) != 2 || m.links[0].ShortAlias != "alpha" || m.links[1].ShortAlias != "delta" {
+		t.Fatalf("dev links = %+v", m.links)
+	}
+
+	// Enter returns focus to the bookmark list while keeping the view.
+	press(m, "enter")
+	if m.viewFocus || m.filter.Tag != "dev" {
+		t.Fatalf("enter focus=%v tag=%q", m.viewFocus, m.filter.Tag)
+	}
+
+	// h focuses the sidebar again, g jumps to All and clears the view.
+	press(m, "h")
+	if !m.viewFocus {
+		t.Fatal("h did not focus sidebar")
+	}
+	cmd = press(m, "g")
+	if cmd == nil || m.filter.Tag != "" || m.filter.Untagged {
+		t.Fatalf("g did not select All: filter=%+v cmd=%v", m.filter, cmd)
+	}
+	pressMsg(m, runFirst(t, cmd))
+	if len(m.links) != 4 {
+		t.Fatalf("All links = %d", len(m.links))
+	}
+	// l returns focus to the list.
+	press(m, "l")
+	if m.viewFocus {
+		t.Fatal("l did not return focus to list")
+	}
+
+	// G jumps to the last tag view; c clears the view back to All.
+	press(m, "f")
+	cmd = press(m, "G")
+	if cmd == nil || m.filter.Tag != m.tags[len(m.tags)-1].Tag {
+		t.Fatalf("G selection: filter=%+v cmd=%v", m.filter, cmd)
+	}
+	pressMsg(m, runFirst(t, cmd))
+	cmd = press(m, "l")
+	if cmd != nil {
+		t.Fatal("l on list returned cmd")
+	}
+	cmd = press(m, "c")
+	if cmd == nil || m.filter.Tag != "" || m.filter.Untagged {
+		t.Fatalf("c did not clear view: filter=%+v cmd=%v", m.filter, cmd)
+	}
+	pressMsg(m, runFirst(t, cmd))
+
+	// Resizing to a narrow terminal hides the sidebar and restores f picker.
+	pressMsg(m, tea.WindowSizeMsg{Width: 80, Height: 24})
+	if m.viewsSidebarVisible() || m.viewFocus {
+		t.Fatalf("narrow resize: visible=%v focus=%v", m.viewsSidebarVisible(), m.viewFocus)
+	}
+	press(m, "f")
+	if m.overlay != overlayTagPicker {
+		t.Fatalf("narrow f overlay = %v, want tag picker", m.overlay)
+	}
+	press(m, "esc")
 }
 
 func TestDetailNavigationAndBack(t *testing.T) {

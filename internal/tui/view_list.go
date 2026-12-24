@@ -212,6 +212,16 @@ func (m *Model) listBody(width, height int) []string {
 		lines = append(lines, m.listTableBody(width, tableHeight)...)
 		return lines
 	}
+	if m.viewsSidebarVisible() {
+		sidebarW := viewsSidebarWidthCols
+		contentW := width - sidebarW - 3
+		if contentW < 1 {
+			contentW = 1
+		}
+		sidebar := m.renderViewsSidebar(sidebarW, height)
+		content := m.listTableBody(contentW, height)
+		return joinViewsSidebar(sidebar, content, sidebarW, width)
+	}
 	return m.listTableBody(width, height)
 }
 

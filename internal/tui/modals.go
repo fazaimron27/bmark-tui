@@ -242,10 +242,12 @@ type tagPickerState struct {
 
 func (m *Model) openTagPicker() {
 	index := 0
-	if m.filter.Tag != "" {
+	if m.filter.Untagged {
+		index = 1
+	} else if m.filter.Tag != "" {
 		for i, tag := range m.tags {
 			if strings.EqualFold(tag.Tag, m.filter.Tag) {
-				index = i + 1
+				index = i + 2
 				break
 			}
 		}
@@ -263,7 +265,7 @@ func (m *Model) moveTagPicker(delta int) {
 	if m.tagPicker == nil {
 		return
 	}
-	maxIndex := len(m.tags)
+	maxIndex := len(m.tags) + 1
 	next := m.tagPicker.index + delta
 	if next < 0 {
 		next = 0
@@ -272,6 +274,22 @@ func (m *Model) moveTagPicker(delta int) {
 		next = maxIndex
 	}
 	m.tagPicker.index = next
+}
+
+func (m *Model) tagPickerEntry(index int) viewEntry {
+	switch index {
+	case 0:
+		return viewEntry{kind: viewAll, label: "All", count: m.viewCounts.Total}
+	case 1:
+		return viewEntry{kind: viewUntagged, label: "Untagged", count: m.viewCounts.Untagged}
+	default:
+		tagIndex := index - 2
+		if tagIndex < 0 || tagIndex >= len(m.tags) {
+			return viewEntry{kind: viewAll, label: "All", count: m.viewCounts.Total}
+		}
+		tag := m.tags[tagIndex]
+		return viewEntry{kind: viewTag, tag: tag.Tag, label: tag.Tag, count: tag.Count}
+	}
 }
 
 func (m *Model) updateTagPicker(msg tea.Msg) tea.Cmd {
@@ -296,17 +314,9 @@ func (m *Model) updateTagPicker(msg tea.Msg) tea.Cmd {
 		m.moveTagPicker(5)
 		return nil
 	case matchAction(keyMsg, actionPickerSelect):
-		tag := ""
-		if m.tagPicker.index > 0 && m.tagPicker.index-1 < len(m.tags) {
-			tag = m.tags[m.tagPicker.index-1].Tag
-		}
-		changed := m.filter.Tag != tag
-		m.filter.Tag = tag
+		entry := m.tagPickerEntry(m.tagPicker.index)
 		m.closeTagPicker()
-		if changed {
-			return m.reloadLinksPreservingSelection()
-		}
-		return nil
+		return m.applyView(entry)
 	case matchAction(keyMsg, actionPickerClose), isKey(keyMsg, "q"):
 		m.closeTagPicker()
 		return nil

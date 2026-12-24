@@ -11,8 +11,8 @@ Global
 List                                                                            
   k/up                  Move selection up                                       
   j/down                Move selection down                                     
-  g/home                Jump to first row                                       
-  G/end                 Jump to last row                                        
+  g/home                Jump to first row or view                               
+  G/end                 Jump to last row or view                                
   enter                 Open detail view                                        
   o                     Open in browser (normal)                                
   O                     Open in browser (incognito)                             

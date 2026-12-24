@@ -70,6 +70,9 @@ func (m *Model) headerParts() (left, meta, filters string) {
 	if m.filter.Tag != "" {
 		chips = append(chips, "tag: "+m.filter.Tag)
 	}
+	if m.filter.Untagged {
+		chips = append(chips, "view: untagged")
+	}
 	filters = strings.Join(chips, " · ")
 	return left, meta, filters
 }
@@ -417,8 +420,8 @@ func (m *Model) tagPickerLines(width, height int) []string {
 		return nil
 	}
 	innerW := cardInnerWidth(width)
-	content := make([]string, 0, len(m.tags)+1)
-	total := len(m.tags) + 1
+	content := make([]string, 0, len(m.tags)+2)
+	total := len(m.tags) + 2
 	visible := height - 4
 	if visible < 1 {
 		visible = 1
@@ -428,36 +431,10 @@ func (m *Model) tagPickerLines(width, height int) []string {
 		offset = picker.index - visible + 1
 	}
 	for i := offset; i < total && len(content) < visible; i++ {
-		marker := "  "
-		if i == picker.index {
-			marker = "> "
-		}
-		left := "All tags"
-		right := ""
-		if i > 0 {
-			tag := m.tags[i-1]
-			left = tag.Tag
-			right = "(" + itoa(tag.Count) + ")"
-		}
-		rightW := displayWidth(right)
-		leftW := innerW - 2 - rightW
-		if right != "" {
-			leftW--
-		}
-		if leftW < 1 {
-			leftW = 1
-		}
-		line := marker + padRight(truncateDisplay(left, leftW), leftW)
-		if right != "" {
-			line += " " + right
-		}
-		line = padRight(truncateDisplay(line, innerW), innerW)
-		if i == picker.index {
-			line = m.theme.selectedRow(line)
-		}
-		content = append(content, line)
+		entry := m.tagPickerEntry(i)
+		content = append(content, viewEntryLine(innerW, entry, i == picker.index, m.theme))
 	}
-	return m.renderCard(width, height, "Tag filter", content)
+	return m.renderCard(width, height, "Views", content)
 }
 
 func (m *Model) syncBodyLines(width, height int) []string {

@@ -1,0 +1,40 @@
+bmark-tui dev · List                                                                                1 link · sort: alias
+filters: view: untagged                                                                                                 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+VIEWS             │   ALIAS                  URL                                          TAGS                    VISITS
+───────────────── │ > gamma                  https://gamma.example.com                    —                            0
+  All         (4) │                                                                                                     
+> Untagged    (1) │                                                                                                     
+  dev         (2) │                                                                                                     
+  go          (1) │                                                                                                     
+  reading     (1) │                                                                                                     
+  日本語      (1) │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                  │                                                                                                     
+                                                                                                                        
+k up · j down · enter select · l Return focus to bookmark list from Views · q quit · ? all keys                         

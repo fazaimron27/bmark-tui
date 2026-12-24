@@ -279,9 +279,11 @@ Press `?` in the UI to see the same key list.
 | Bookmark list | `a`, `e`, `d` / `delete` | Add, edit, or delete a bookmark |
 | Bookmark list | `/` | Search bookmarks as you type |
 | Bookmark list | `p` | Filter by alias prefix |
-| Bookmark list | `f` | Filter by tag |
+| Bookmark list | `f` | Focus the Views sidebar (wide terminals) or open the Views picker (narrow) |
+| Bookmark list | `h` / `left` | Focus the Views sidebar on wide terminals |
+| Views sidebar | `j` / `k`, `g` / `G`, `enter`, `esc`, `l` / `right` / `tab` | Move, select, or return focus to the bookmark list |
 | Bookmark list | `s` | Cycle sorting: alias, visits, recently updated, newest |
-| Bookmark list | `c` | Clear search and filters |
+| Bookmark list | `c` | Clear search, prefix, and active view filters |
 | Bookmark list | `r` | Refresh the list |
 | Bookmark list | `S`, `P` | Open sync or purge |
 | Bookmark list | `b`, `x`, `i` | Open backup, export, or import |
@@ -293,14 +295,18 @@ Press `?` in the UI to see the same key list.
 | Forms | `enter` or `ctrl+s` | Save |
 | Forms | `esc` | Cancel and discard changes |
 | Delete confirmation | `enter` or `y`, `f`, `n` / `esc` / `q` | Confirm, switch to permanent delete, or cancel |
-| Tag picker / help | `j` / `k`, `page up` / `page down`, `enter`, `esc` | Move, select, or close |
+| Views picker / help | `j` / `k`, `page up` / `page down`, `enter`, `esc` | Move, select, or close |
 | Sync / purge | `d`, `enter` (or `y` for purge), `esc` | Toggle preview mode, run, or cancel |
 | Import wizard | `m`, `enter`, `esc` | Switch skip/upsert mode, preview/confirm, or cancel |
 
 ### What each screen does
 
 - **Bookmark list:** browse all bookmarks, with filters and sorting. The
-  selected bookmark stays selected while the list refreshes or changes.
+  selected bookmark stays selected while the list refreshes or changes. On
+  terminals at least 100 columns wide, a **Views** sidebar shows `All`,
+  `Untagged`, and one view per tag. Views are filters over tags, not separate
+  folders: a bookmark with multiple tags appears in each matching tag view and
+  once in `All`. Narrower terminals use the `f` Views picker overlay instead.
 - **Details:** see the full URL, tags, visit count, and timestamps for one
   bookmark, and open or copy it.
 - **Add and edit forms:** show validation errors next to the field that needs

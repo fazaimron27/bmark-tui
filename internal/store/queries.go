@@ -13,7 +13,10 @@ import (
 type Filter struct {
 	Prefix string
 	Tag    string
-	Search string
+	// Untagged, when true, matches only live links whose tags field is empty.
+	// It is mutually exclusive with Tag in the TUI but combines as AND here.
+	Untagged bool
+	Search   string
 	// Top, when positive, returns at most Top links ordered by visit_count desc
 	// then alias asc, overriding Sort.
 	Top int
@@ -34,6 +37,9 @@ func (s *Store) ListLinks(ctx context.Context, filter Filter) ([]model.Link, err
 	if filter.Tag != "" {
 		query.WriteString(` AND (',' || lower("tags") || ',') LIKE ? ESCAPE '\'`)
 		args = append(args, "%,"+escapeLike(strings.ToLower(filter.Tag))+",%")
+	}
+	if filter.Untagged {
+		query.WriteString(` AND ("tags" IS NULL OR trim("tags") = '')`)
 	}
 	if filter.Search != "" {
 		pattern := "%" + escapeLike(strings.ToLower(filter.Search)) + "%"
@@ -162,6 +168,25 @@ func (s *Store) FindBestLink(ctx context.Context, searchText string) (*model.Lin
 type TagCount struct {
 	Tag   string `json:"tag"`
 	Count int    `json:"count"`
+}
+
+// ViewCounts holds the sidebar counts that cannot be derived from TagCount:
+// all live links and live links without any tags.
+type ViewCounts struct {
+	Total    int
+	Untagged int
+}
+
+// CountViews returns live-link totals used by the TUI's All and Untagged views.
+func (s *Store) CountViews(ctx context.Context) (ViewCounts, error) {
+	var counts ViewCounts
+	if err := s.conn().QueryRowContext(
+		ctx,
+		`SELECT COUNT(*), COALESCE(SUM(CASE WHEN "tags" IS NULL OR trim("tags") = '' THEN 1 ELSE 0 END), 0) FROM "links" WHERE "deleted_at" IS NULL`,
+	).Scan(&counts.Total, &counts.Untagged); err != nil {
+		return ViewCounts{}, err
+	}
+	return counts, nil
 }
 
 // ListTags aggregates tags across live links, lowercased and ordered by count

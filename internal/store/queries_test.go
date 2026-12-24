@@ -349,3 +349,55 @@ func TestListTags(t *testing.T) {
 		}
 	}
 }
+
+func TestListLinksUntaggedAndCountViews(t *testing.T) {
+	t.Parallel()
+
+	st := openTestStore(t, nil)
+	ctx := context.Background()
+
+	empty, err := st.CountViews(ctx)
+	if err != nil {
+		t.Fatalf("CountViews(empty) error = %v", err)
+	}
+	if empty != (ViewCounts{}) {
+		t.Fatalf("CountViews(empty) = %+v, want zero", empty)
+	}
+	untagged, err := st.ListLinks(ctx, Filter{Untagged: true})
+	if err != nil {
+		t.Fatalf("ListLinks(untagged empty) error = %v", err)
+	}
+	if untagged == nil || len(untagged) != 0 {
+		t.Fatalf("ListLinks(untagged empty) = %#v, want empty non-nil", untagged)
+	}
+
+	seedSyncLink(t, st, "tagged", "https://tagged.example", "dev,go", 0, "2026-01-01T00:00:00", "2026-01-01T00:00:00", nil)
+	seedSyncLink(t, st, "plain", "https://plain.example", "", 0, "2026-01-01T00:00:00", "2026-01-01T00:00:00", nil)
+	seedSyncLink(t, st, "spaces", "https://spaces.example", "   ", 0, "2026-01-01T00:00:00", "2026-01-01T00:00:00", nil)
+	seedSyncLink(t, st, "gone", "https://gone.example", "", 0, "2026-01-01T00:00:00", "2026-01-01T00:00:00", stringPtr("2026-01-02T00:00:00"))
+
+	counts, err := st.CountViews(ctx)
+	if err != nil {
+		t.Fatalf("CountViews() error = %v", err)
+	}
+	if want := (ViewCounts{Total: 3, Untagged: 2}); counts != want {
+		t.Fatalf("CountViews() = %+v, want %+v", counts, want)
+	}
+
+	links, err := st.ListLinks(ctx, Filter{Untagged: true})
+	if err != nil {
+		t.Fatalf("ListLinks(untagged) error = %v", err)
+	}
+	if got, want := linkAliases(links), []string{"plain", "spaces"}; !equalStrings(got, want) {
+		t.Fatalf("ListLinks(untagged) = %v, want %v", got, want)
+	}
+
+	// Untagged combines with other filters as AND.
+	links, err = st.ListLinks(ctx, Filter{Untagged: true, Prefix: "pl"})
+	if err != nil {
+		t.Fatalf("ListLinks(untagged+prefix) error = %v", err)
+	}
+	if got, want := linkAliases(links), []string{"plain"}; !equalStrings(got, want) {
+		t.Fatalf("ListLinks(untagged+prefix) = %v, want %v", got, want)
+	}
+}

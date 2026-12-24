@@ -31,6 +31,7 @@ type LinkStore interface {
 	HardDeleteByAlias(ctx context.Context, alias string) (*model.Link, error)
 	IncrementVisitCount(ctx context.Context, id int64) (model.Link, error)
 	ListTags(ctx context.Context) ([]store.TagCount, error)
+	CountViews(ctx context.Context) (store.ViewCounts, error)
 	CountTombstones(ctx context.Context) (int, error)
 }
 
@@ -150,6 +151,10 @@ func (a storeAdapter) IncrementVisitCount(ctx context.Context, id int64) (model.
 
 func (a storeAdapter) ListTags(ctx context.Context) ([]store.TagCount, error) {
 	return a.st.ListTags(ctx)
+}
+
+func (a storeAdapter) CountViews(ctx context.Context) (store.ViewCounts, error) {
+	return a.st.CountViews(ctx)
 }
 
 func (a storeAdapter) CountTombstones(ctx context.Context) (int, error) {

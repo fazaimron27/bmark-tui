@@ -35,6 +35,15 @@ func TestViewGoldens(t *testing.T) {
 			},
 		},
 		{
+			name: "views_untagged_120x40", width: 120, height: 40,
+			setup: func(t *testing.T, m *Model) {
+				loadModel(t, m, sampleLinks(), sampleTags())
+				press(m, "f")
+				cmd := press(m, "j")
+				pressMsg(m, runFirst(t, cmd))
+			},
+		},
+		{
 			name: "list_50x10", width: 50, height: 10,
 			setup: func(t *testing.T, m *Model) {
 				loadModel(t, m, sampleLinks(), sampleTags())

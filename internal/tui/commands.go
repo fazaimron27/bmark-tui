@@ -40,7 +40,11 @@ func (m *Model) loadTagsCmd() tea.Cmd {
 	st := m.deps.Store
 	return func() tea.Msg {
 		tags, err := st.ListTags(ctx)
-		return tagsLoadedMsg{reqID: reqID, tags: tags, err: err}
+		if err != nil {
+			return tagsLoadedMsg{reqID: reqID, err: err}
+		}
+		counts, err := st.CountViews(ctx)
+		return tagsLoadedMsg{reqID: reqID, tags: tags, counts: counts, err: err}
 	}
 }
 

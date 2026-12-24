@@ -53,6 +53,9 @@ type Model struct {
 
 	links       []model.Link
 	tags        []store.TagCount
+	viewCounts  store.ViewCounts
+	viewFocus   bool
+	viewOffset  int
 	selected    int
 	listOffset  int
 	filter      store.Filter
@@ -142,6 +145,9 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tea.WindowSizeMsg:
 		m.width = msg.Width
 		m.height = msg.Height
+		if !m.viewsSidebarVisible() {
+			m.viewFocus = false
+		}
 		m.resizeViewports()
 		return nil
 	case spinnerTickMsg:
@@ -289,6 +295,9 @@ func (m *Model) updateMain(msg tea.KeyPressMsg) tea.Cmd {
 }
 
 func (m *Model) updateList(msg tea.KeyPressMsg) tea.Cmd {
+	if m.viewsSidebarVisible() && m.viewFocus {
+		return m.updateViewsSidebar(msg)
+	}
 	switch {
 	case isKey(msg, "q"):
 		m.quit()
@@ -316,6 +325,7 @@ func (m *Model) updateList(msg tea.KeyPressMsg) tea.Cmd {
 		return nil
 	case matchAction(msg, actionOpenDetail):
 		if m.currentLink() != nil {
+			m.viewFocus = false
 			m.screen = screenDetail
 		}
 		return nil
@@ -340,7 +350,16 @@ func (m *Model) updateList(msg tea.KeyPressMsg) tea.Cmd {
 	case matchAction(msg, actionPrefix):
 		m.openFilterInput("prefix")
 		return nil
+	case matchAction(msg, actionFocusViews):
+		if m.viewsSidebarVisible() {
+			m.focusViewsSidebar()
+		}
+		return nil
 	case matchAction(msg, actionTag):
+		if m.viewsSidebarVisible() {
+			m.focusViewsSidebar()
+			return nil
+		}
 		m.openTagPicker()
 		return nil
 	case matchAction(msg, actionSort):
@@ -449,7 +468,7 @@ func (m *Model) cycleSort() {
 }
 
 func (m *Model) hasActiveFilters() bool {
-	return m.filter.Search != "" || m.filter.Prefix != "" || m.filter.Tag != ""
+	return m.filter.Search != "" || m.filter.Prefix != "" || m.filter.Tag != "" || m.filter.Untagged
 }
 
 func (m *Model) clearFilters() bool {
@@ -459,6 +478,7 @@ func (m *Model) clearFilters() bool {
 	m.filter.Search = ""
 	m.filter.Prefix = ""
 	m.filter.Tag = ""
+	m.filter.Untagged = false
 	if m.filterInput != nil {
 		m.filterInput.input.SetValue("")
 	}
@@ -530,6 +550,7 @@ func (m *Model) handleTagsLoaded(msg tagsLoadedMsg) tea.Cmd {
 		return nil
 	}
 	m.tags = msg.tags
+	m.viewCounts = msg.counts
 	if m.bannerKind == "tags" {
 		m.clearErrorBanner()
 	}
@@ -711,7 +732,7 @@ func (m *Model) viewName() string {
 		}
 		return "Search"
 	case overlayTagPicker:
-		return "Tag filter"
+		return "Views"
 	case overlaySync:
 		return "Sync"
 	case overlayPurge:
@@ -759,6 +780,9 @@ func (m *Model) footerActions() []string {
 	default:
 		if m.screen == screenDetail {
 			return []string{actionQuit, actionDetailBack, actionOpen, actionCopy, actionEdit, actionDelete}
+		}
+		if m.viewsSidebarVisible() && m.viewFocus {
+			return []string{actionUp, actionDown, actionPickerSelect, actionFocusList, actionQuit}
 		}
 		return []string{actionQuit, actionOpenDetail, actionAdd, actionEdit, actionDelete, actionSearch, actionSync}
 	}

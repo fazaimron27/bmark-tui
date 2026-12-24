@@ -39,6 +39,8 @@ const (
 	actionSearch        = "list.search"
 	actionPrefix        = "list.prefix"
 	actionTag           = "list.tag"
+	actionFocusViews    = "list.focus_views"
+	actionFocusList     = "list.focus_list"
 	actionSort          = "list.sort"
 	actionClearFilters  = "list.clear_filters"
 	actionRefresh       = "list.refresh"
@@ -87,8 +89,8 @@ var keyBindings = []keyBinding{
 
 	{Action: actionUp, Keys: []string{"k", "up"}, Help: "Move selection up", Group: groupList, FooterLabel: "up"},
 	{Action: actionDown, Keys: []string{"j", "down"}, Help: "Move selection down", Group: groupList, FooterLabel: "down"},
-	{Action: actionFirst, Keys: []string{"g", "home"}, Help: "Jump to first row", Group: groupList},
-	{Action: actionLast, Keys: []string{"G", "end"}, Help: "Jump to last row", Group: groupList},
+	{Action: actionFirst, Keys: []string{"g", "home"}, Help: "Jump to first row or view", Group: groupList},
+	{Action: actionLast, Keys: []string{"G", "end"}, Help: "Jump to last row or view", Group: groupList},
 	{Action: actionOpenDetail, Keys: []string{"enter"}, Help: "Open detail view", Group: groupList, FooterLabel: "detail"},
 	{Action: actionOpen, Keys: []string{"o"}, Help: "Open in browser (normal)", Group: groupList, FooterLabel: "open"},
 	{Action: actionOpenIncognito, Keys: []string{"O"}, Help: "Open in browser (incognito)", Group: groupList},
@@ -98,9 +100,11 @@ var keyBindings = []keyBinding{
 	{Action: actionDelete, Keys: []string{"d", "delete"}, Help: "Delete bookmark (soft; f toggles force)", Group: groupList, FooterLabel: "del"},
 	{Action: actionSearch, Keys: []string{"/"}, Help: "Search input (debounced live filter)", Group: groupList, FooterLabel: "search"},
 	{Action: actionPrefix, Keys: []string{"p"}, Help: "Prefix filter input", Group: groupList},
-	{Action: actionTag, Keys: []string{"f"}, Help: "Tag picker filter", Group: groupList},
+	{Action: actionTag, Keys: []string{"f"}, Help: "Focus Views sidebar (wide) or open tag picker (narrow)", Group: groupList},
+	{Action: actionFocusViews, Keys: []string{"h", "left"}, Help: "Focus Views sidebar on wide terminals", Group: groupList},
+	{Action: actionFocusList, Keys: []string{"l", "right", "tab"}, Help: "Return focus to bookmark list from Views", Group: groupList},
 	{Action: actionSort, Keys: []string{"s"}, Help: "Cycle sort: alias -> visits -> recent -> created", Group: groupList},
-	{Action: actionClearFilters, Keys: []string{"c"}, Help: "Clear search/prefix/tag filters", Group: groupList},
+	{Action: actionClearFilters, Keys: []string{"c"}, Help: "Clear search/prefix/view filters", Group: groupList},
 	{Action: actionRefresh, Keys: []string{"r"}, Help: "Refresh links and tags", Group: groupList},
 	{Action: actionSync, Keys: []string{"S"}, Help: "Sync modal", Group: groupList, FooterLabel: "sync"},
 	{Action: actionPurge, Keys: []string{"P"}, Help: "Purge modal", Group: groupList},
@@ -125,8 +129,8 @@ var keyBindings = []keyBinding{
 	{Action: actionConfirmYes, Keys: []string{"enter", "y"}, Help: "Confirm current delete mode", Group: groupModals, FooterLabel: "confirm"},
 	{Action: actionConfirmForce, Keys: []string{"f"}, Help: "Toggle force delete", Group: groupModals, FooterLabel: "force"},
 	{Action: actionConfirmNo, Keys: []string{"n", "esc", "q"}, Help: "Cancel delete", Group: groupModals, FooterLabel: "cancel"},
-	{Action: actionPickerUp, Keys: []string{"k", "up"}, Help: "Move picker selection up", Group: groupModals},
-	{Action: actionPickerDown, Keys: []string{"j", "down"}, Help: "Move picker selection down", Group: groupModals},
+	{Action: actionPickerUp, Keys: []string{"k", "up"}, Help: "Move picker/Views selection up", Group: groupModals},
+	{Action: actionPickerDown, Keys: []string{"j", "down"}, Help: "Move picker/Views selection down", Group: groupModals},
 	{Action: actionPickerPgUp, Keys: []string{"pgup"}, Help: "Scroll up", Group: groupModals},
 	{Action: actionPickerPgDown, Keys: []string{"pgdown"}, Help: "Scroll down", Group: groupModals},
 	{Action: actionPickerSelect, Keys: []string{"enter"}, Help: "Select picker item", Group: groupModals, FooterLabel: "select"},
