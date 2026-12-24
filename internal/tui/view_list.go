@@ -30,11 +30,26 @@ func computeListColumns(width int) listColumns {
 	case width >= 80:
 		cols.showURL = true
 		cols.showTags = true
-		cols.aliasW = 18
-		cols.tagsW = 20
-		cols.urlW = avail - cols.aliasW - cols.tagsW - cols.visitsW - 3
+		// Give alias and tags a balanced share of extra wide-terminal space
+		// instead of letting the URL column absorb all of it: URL gets up to
+		// half, alias gets a quarter, and tags takes the remainder.
+		dataW := avail - cols.visitsW - 3
+		if dataW < 10 {
+			dataW = 10
+		}
+		cols.urlW = dataW / 2
+		cols.aliasW = dataW / 4
+		cols.tagsW = dataW - cols.aliasW - cols.urlW
+		if cols.aliasW < 18 {
+			cols.aliasW = 18
+		}
+		if cols.tagsW < 20 {
+			cols.tagsW = 20
+		}
+		cols.urlW = dataW - cols.aliasW - cols.tagsW
 		if cols.urlW < 10 {
 			cols.showTags = false
+			cols.aliasW = 18
 			cols.urlW = avail - cols.aliasW - cols.visitsW - 2
 		}
 	case width >= 60:

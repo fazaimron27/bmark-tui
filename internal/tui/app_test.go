@@ -954,6 +954,34 @@ func TestToastExpiryAndErrorBannerPersistence(t *testing.T) {
 	}
 }
 
+func TestListColumnsBalanceWideLayouts(t *testing.T) {
+	t.Parallel()
+
+	prevAlias := 0
+	prevTags := 0
+	for _, w := range []int{80, 100, 120, 160, 210} {
+		cols := computeListColumns(w)
+		if !cols.showURL || !cols.showTags {
+			t.Fatalf("width %d: expected URL and TAGS columns: %+v", w, cols)
+		}
+		if cols.aliasW < 18 || cols.tagsW < 20 {
+			t.Fatalf("width %d: columns below minimums: %+v", w, cols)
+		}
+		if cols.aliasW < prevAlias || cols.tagsW < prevTags {
+			t.Fatalf("width %d: columns shrank: alias=%d tags=%d", w, cols.aliasW, cols.tagsW)
+		}
+		prevAlias, prevTags = cols.aliasW, cols.tagsW
+		total := 2 + cols.aliasW + 1 + cols.urlW + 1 + cols.tagsW + 1 + cols.visitsW
+		if total != w {
+			t.Fatalf("width %d: total column width = %d: %+v", w, total, cols)
+		}
+		dataW := w - 2 - cols.visitsW - 3
+		if cols.urlW > dataW/2+1 {
+			t.Fatalf("width %d: URL column too wide (%d of %d): %+v", w, cols.urlW, dataW, cols)
+		}
+	}
+}
+
 func TestNarrowWideLayoutAndUnicode(t *testing.T) {
 	t.Parallel()
 
