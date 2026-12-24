@@ -222,38 +222,42 @@ func (m *Model) purgeModalHeaderLines() []string {
 		return nil
 	}
 	lines := []string{
-		"Purge",
-		"Permanently deletes soft-deleted tombstones locally and remotely.",
+		m.theme.mutedText("Permanently deletes soft-deleted tombstones locally and remotely."),
 	}
 	switch {
 	case !state.tombstonesLoaded:
-		lines = append(lines, "Local tombstones: loading...")
+		lines = append(lines, m.theme.mutedText("Local tombstones: loading..."))
 	case state.tombstoneErr != nil:
-		lines = append(lines, "Local tombstones: unavailable ("+state.tombstoneErr.Error()+")")
+		lines = append(lines, m.theme.errorText("Local tombstones: unavailable ("+state.tombstoneErr.Error()+")"))
 	default:
-		lines = append(lines, "Local tombstones: "+itoa(state.tombstoneCount))
+		lines = append(lines, m.theme.mutedText("Local tombstones: "+itoa(state.tombstoneCount)))
 	}
 	switch state.configStatus {
 	case configLoading:
-		lines = append(lines, "Remote: checking configuration...")
+		lines = append(lines, m.theme.mutedText("Remote: checking configuration..."))
 	case configConfigured:
-		lines = append(lines, "Remote: configured ("+state.configHost+")")
+		lines = append(lines, m.theme.mutedText("Remote: configured ("+state.configHost+")"))
 	case configNotConfigured:
-		lines = append(lines, "Remote: not configured (local-only purge)")
+		lines = append(lines, m.theme.mutedText("Remote: not configured (local-only purge)"))
 	case configError:
-		lines = append(lines, "Remote: configuration error: "+state.configErr.Error())
+		lines = append(lines, m.theme.errorText("Remote: configuration error: "+state.configErr.Error()))
 	}
 	dryLabel := "off"
 	if state.dryRun {
 		dryLabel = "on"
 	}
-	lines = append(lines, "Dry run: "+dryLabel+" (d to toggle)")
+	dryLine := "Dry run: " + dryLabel + " (d to toggle)"
+	if state.dryRun {
+		lines = append(lines, m.theme.warningText(dryLine))
+	} else {
+		lines = append(lines, m.theme.mutedText(dryLine))
+	}
 	if state.running {
 		status := "Running"
 		if state.cancelling {
 			status = "Cancelling..."
 		}
-		lines = append(lines, m.spinner.View()+" "+status)
+		lines = append(lines, m.theme.accentText(m.spinner.View()+" "+status))
 	} else if state.finished {
 		if state.resultOK {
 			lines = append(lines, m.theme.successText("Completed"))

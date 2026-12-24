@@ -174,10 +174,16 @@ func matchAction(msg tea.KeyPressMsg, action string) bool {
 	return false
 }
 
-// footerHintsFor returns compact context-sensitive key hints for actions,
-// resolved from the same keyBindings table used for handling and help.
-func footerHintsFor(actions ...string) string {
-	parts := make([]string, 0, len(actions))
+// footerHint is one resolved key/label pair for the contextual hint bar.
+type footerHint struct {
+	Key   string
+	Label string
+}
+
+// footerHintPartsFor resolves compact context-sensitive key hints from the
+// same keyBindings table used for handling and help.
+func footerHintPartsFor(actions ...string) []footerHint {
+	parts := make([]footerHint, 0, len(actions))
 	for _, action := range actions {
 		for _, binding := range keyBindings {
 			if binding.Action != action || len(binding.Keys) == 0 {
@@ -187,9 +193,20 @@ func footerHintsFor(actions ...string) string {
 			if label == "" {
 				label = binding.Help
 			}
-			parts = append(parts, binding.Keys[0]+" "+label)
+			parts = append(parts, footerHint{Key: binding.Keys[0], Label: label})
 			break
 		}
 	}
-	return strings.Join(parts, " | ")
+	return parts
+}
+
+// footerHintsFor returns compact context-sensitive key hints for actions,
+// resolved from the same keyBindings table used for handling and help.
+func footerHintsFor(actions ...string) string {
+	parts := footerHintPartsFor(actions...)
+	plain := make([]string, len(parts))
+	for i, part := range parts {
+		plain[i] = part.Key + " " + part.Label
+	}
+	return strings.Join(plain, " · ")
 }

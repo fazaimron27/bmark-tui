@@ -1,17 +1,11 @@
-bmark-tui dev                                                                   
-Detail | 4 links | sort: alias                                                  
-Bookmark detail                                                                 
-                                                                                
-Alias: alpha                                                                    
-URL:                                                                            
+bmark-tui dev · Detail                                     4 links · sort: alias
+────────────────────────────────────────────────────────────────────────────────
+  alpha                                                                 dev,go  
   https://alpha.example.com/docs                                                
-Tags: dev,go                                                                    
-Visits: 3                                                                       
-Inserted: 2026-12-24T11:00:00                                                   
-Updated: 2026-12-24T11:59:00                                                    
-                                                                                
-Press e to edit, d to delete, o to open, y to copy.                             
-Press esc/h/left/backspace to return to the list.                               
+  ──────────────────────────────────────────────────────────────────────────    
+  Visits:    3                                                                  
+  Inserted:  2026-12-24T11:00:00                                                
+  Updated:   2026-12-24T11:59:00                                                
                                                                                 
                                                                                 
                                                                                 
@@ -21,4 +15,10 @@ Press esc/h/left/backspace to return to the list.
                                                                                 
                                                                                 
                                                                                 
-? all keys | q quit | esc back | o open | y copy | e edit | d del               
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+q quit · esc back · o open · y copy · e edit · d del · ? all keys               

@@ -14,6 +14,20 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/errtext"
 )
 
+// collapsedViewText joins card lines and whitespace so tests can assert on
+// prose that wraps inside narrow card bodies.
+func collapsedViewText(view string) string {
+	var b strings.Builder
+	for _, line := range strings.Split(view, "\n") {
+		line = strings.TrimSpace(line)
+		line = strings.TrimPrefix(line, "│")
+		line = strings.TrimSuffix(line, "│")
+		b.WriteString(strings.TrimSpace(line))
+		b.WriteString(" ")
+	}
+	return strings.Join(strings.Fields(b.String()), " ")
+}
+
 func importPreviewRows(count int) []backup.PreviewRow {
 	rows := make([]backup.PreviewRow, 0, count)
 	for i := 0; i < count; i++ {
@@ -76,7 +90,7 @@ func TestBackupModalSuccessDefaultDirAndErrors(t *testing.T) {
 	if m.backupModal.result != wantResult {
 		t.Fatalf("backup result = %q, want %q", m.backupModal.result, wantResult)
 	}
-	if view := m.render(); !strings.Contains(view, wantResult) {
+	if view := m.render(); !strings.Contains(collapsedViewText(view), wantResult) {
 		t.Fatalf("backup result missing from view:\n%s", view)
 	}
 	// Stale result ignored.
@@ -441,7 +455,7 @@ func TestImportErrorsAndCancelNoWriteBeforeConfirm(t *testing.T) {
 				if m.importModal.errorText != tt.want {
 					t.Fatalf("errorText = %q, want %q", m.importModal.errorText, tt.want)
 				}
-				if view := m.render(); !strings.Contains(view, "Error: "+tt.want) {
+				if view := m.render(); !strings.Contains(collapsedViewText(view), "Error: "+tt.want) {
 					t.Fatalf("preview error view missing %q:\n%s", tt.want, view)
 				}
 				// Stale preview error ignored once reqID changes.

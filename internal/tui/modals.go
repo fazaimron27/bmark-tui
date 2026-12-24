@@ -337,8 +337,43 @@ func (m *Model) toggleHelp() {
 	m.openHelp()
 }
 
+func (m *Model) helpContextGroup() string {
+	switch m.helpReturnOverlay {
+	case overlayForm:
+		return groupForms
+	case overlayConfirmDelete, overlayTagPicker:
+		return groupModals
+	case overlaySync, overlayPurge:
+		return groupSync
+	case overlayImport:
+		return groupImport
+	case overlayBackup, overlayExport:
+		return groupTransfer
+	default:
+		if m.screen == screenDetail {
+			return groupDetail
+		}
+		return groupList
+	}
+}
+
+func (m *Model) helpGroupOrder() []string {
+	base := []string{groupGlobal, groupList, groupDetail, groupForms, groupModals, groupSync, groupImport, groupTransfer}
+	current := m.helpContextGroup()
+	if current == groupGlobal {
+		return base
+	}
+	order := []string{groupGlobal, current}
+	for _, group := range base {
+		if group != groupGlobal && group != current {
+			order = append(order, group)
+		}
+	}
+	return order
+}
+
 func (m *Model) helpContent(width int) string {
-	order := []string{groupGlobal, groupList, groupDetail, groupForms, groupModals, groupSync, groupImport, groupTransfer}
+	order := m.helpGroupOrder()
 	keyWidth := 0
 	for _, binding := range keyBindings {
 		if w := displayWidth(strings.Join(binding.Keys, "/")); w > keyWidth {
@@ -351,17 +386,18 @@ func (m *Model) helpContent(width int) string {
 	}
 	var lines []string
 	for _, group := range order {
-		lines = append(lines, group)
+		lines = append(lines, m.theme.headerText(group))
 		for _, binding := range keyBindings {
 			if binding.Group != group {
 				continue
 			}
-			keys := truncateDisplay(strings.Join(binding.Keys, "/"), keyWidth)
+			keys := padRight(truncateDisplay(strings.Join(binding.Keys, "/"), keyWidth), keyWidth)
+			keys = m.theme.keyText(keys)
 			desc := wrapWords(binding.Help, helpWidth)
 			for i, part := range desc {
 				var line string
 				if i == 0 {
-					line = "  " + padRight(keys, keyWidth) + "  " + part
+					line = "  " + keys + "  " + part
 				} else {
 					line = strings.Repeat(" ", 2+keyWidth+2) + part
 				}

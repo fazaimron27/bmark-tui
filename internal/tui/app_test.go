@@ -681,13 +681,13 @@ func TestDetailNavigationAndBack(t *testing.T) {
 		t.Fatal("enter did not open detail")
 	}
 	got := m.render()
-	for _, want := range []string{"Bookmark detail", "Alias: alpha", "https://alpha.example.com/docs", "Tags: dev,go", "Visits: 3", "Inserted:", "Updated:"} {
+	for _, want := range []string{"alpha", "dev,go", "https://alpha.example.com/docs", "Visits:", "Inserted:", "Updated:"} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("detail missing %q:\n%s", want, got)
 		}
 	}
 	press(m, "j")
-	if m.selected != 1 || !strings.Contains(m.render(), "Alias: beta") {
+	if m.selected != 1 || !strings.Contains(m.render(), "beta") {
 		t.Fatalf("detail j did not move: selected=%d\n%s", m.selected, m.render())
 	}
 	press(m, "k")
@@ -1134,6 +1134,65 @@ func TestUnicodeTruncationAndWrapping(t *testing.T) {
 	if got := m.render(); !strings.Contains(got, "日本語") {
 		t.Fatalf("detail lost unicode content:\n%s", got)
 	}
+}
+
+func TestColorModeRendersExactWidths(t *testing.T) {
+	t.Parallel()
+
+	m := newTestModel(t, Deps{InitialWidth: 80, InitialHeight: 24})
+	m.theme = newTheme(false)
+	loadModel(t, m, sampleLinks(), sampleTags())
+
+	check := func(name string) {
+		t.Helper()
+		got := m.render()
+		if !strings.Contains(got, "\x1b[") {
+			t.Fatalf("%s: color mode view has no ANSI styling", name)
+		}
+		lines := strings.Split(got, "\n")
+		if len(lines) != 24 {
+			t.Fatalf("%s: lines = %d, want 24", name, len(lines))
+		}
+		for i, line := range lines {
+			if w := displayWidth(line); w != 80 {
+				t.Fatalf("%s: line %d width = %d, want 80: %q", name, i, w, line)
+			}
+		}
+	}
+
+	check("list")
+	press(m, "enter")
+	check("detail")
+	press(m, "esc")
+	press(m, "a")
+	check("add form")
+	press(m, "esc")
+	press(m, "d")
+	check("delete confirm")
+	press(m, "esc")
+	press(m, "f")
+	check("tag picker")
+	press(m, "esc")
+	press(m, "/")
+	check("search")
+	press(m, "esc")
+	press(m, "S")
+	check("sync")
+	press(m, "esc")
+	press(m, "P")
+	check("purge")
+	press(m, "esc")
+	press(m, "b")
+	check("backup")
+	press(m, "esc")
+	press(m, "x")
+	check("export")
+	press(m, "esc")
+	press(m, "i")
+	check("import")
+	press(m, "esc")
+	press(m, "?")
+	check("help")
 }
 
 func TestNoColorValue(t *testing.T) {

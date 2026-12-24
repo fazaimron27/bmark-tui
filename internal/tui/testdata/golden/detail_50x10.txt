@@ -1,10 +1,10 @@
-bmark-tui dev                                     
-Detail | 4 links | sort: alias                    
-Bookmark detail                                   
-                                                  
-Alias: alpha                                      
-URL:                                              
+bmark-tui dev · Detail       4 links · sort: alias
+  alpha                                   dev,go  
   https://alpha.example.com/docs                  
-Tags: dev,go                                      
-Visits: 3                                         
-? all keys | q quit | esc back | o open | y cop...
+  ────────────────────────────────────────────    
+  Visits:    3                                    
+  Inserted:  2026-12-24T11:00:00                  
+  Updated:   2026-12-24T11:59:00                  
+                                                  
+                                                  
+q quit · esc back · o open · y copy · ? all keys  

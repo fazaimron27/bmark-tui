@@ -1,5 +1,5 @@
-bmark-tui dev                                                                   
-Help | 4 links | sort: alias                                                    
+bmark-tui dev · Help                                       4 links · sort: alias
+────────────────────────────────────────────────────────────────────────────────
 Global                                                                          
   ?                     Toggle help overlay                                     
   q                     Quit from list/detail; close read-only modal; cancel    
@@ -20,5 +20,5 @@ List
   a                     Add bookmark                                            
   e                     Edit bookmark                                           
   d/delete              Delete bookmark (soft; f toggles force)                 
-  /                     Search input (debounced live filter)                    
+                                                                                
 ? all keys                                                                      

@@ -1,5 +1,4 @@
-bmark-tui dev                                     
-List | 4 links | sort: alias                      
+bmark-tui dev · List         4 links · sort: alias
   ALIAS                                     VISITS
   alpha                                          3
   beta                                          12
@@ -7,4 +6,5 @@ List | 4 links | sort: alias
   delta                                          7
                                                   
                                                   
-? all keys | q quit | enter detail | a add | e ...
+                                                  
+q quit · enter detail · a add · ? all keys        

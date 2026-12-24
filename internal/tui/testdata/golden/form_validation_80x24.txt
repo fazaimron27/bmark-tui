@@ -1,24 +1,24 @@
-bmark-tui dev                                                                   
-Add bookmark | 4 links | sort: alias                                            
-Add bookmark                                                                    
-                                                                                
-> short_alias (focused)                                                         
-  bad alias                                                                     
-  error: must not contain spaces                                                
-  original_url                                                                  
-  ftp://example.com                                                             
-  error: must be a valid http or https URL                                      
-  tags                                                                          
-  bad tag!                                                                      
-  error: contains invalid tag 'bad tag!'                                        
-                                                                                
-Error: short_alias must not contain spaces; original_url must be a valid http or
-https URL; tags contains invalid tag 'bad tag!'                                 
+bmark-tui dev · Add bookmark                               4 links · sort: alias
+────────────────────────────────────────────────────────────────────────────────
                                                                                 
                                                                                 
+   ╭─ Add bookmark ─────────────────────────────────────────────────────────╮   
+   │                                                                        │   
+   │ > short_alias (focused)                                                │   
+   │   bad alias                                                            │   
+   │   error: must not contain spaces                                       │   
+   │   original_url                                                         │   
+   │   ftp://example.com                                                    │   
+   │   error: must be a valid http or https URL                             │   
+   │   tags                                                                 │   
+   │   bad tag!                                                             │   
+   │   error: contains invalid tag 'bad tag!'                               │   
+   │                                                                        │   
+   │ Error: short_alias must not contain spaces; original_url must be a     │   
+   │ valid http or https URL; tags contains invalid tag 'bad tag!'          │   
+   │                                                                        │   
+   ╰────────────────────────────────────────────────────────────────────────╯   
                                                                                 
                                                                                 
                                                                                 
-                                                                                
-                                                                                
-? all keys | tab next | enter submit | esc cancel                               
+tab next · enter submit · esc cancel · ? all keys                               

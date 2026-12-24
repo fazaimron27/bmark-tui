@@ -38,14 +38,15 @@ func newFormInput(placeholder string, width int) textinput.Model {
 	ti.Prompt = ""
 	ti.Placeholder = placeholder
 	ti.CharLimit = 0
-	if width > 2 {
-		ti.SetWidth(width - 2)
+	if width < 1 {
+		width = 1
 	}
+	ti.SetWidth(width)
 	return ti
 }
 
 func (m *Model) openAddForm() {
-	width := m.bodyWidth()
+	width := formInputWidth(m.bodyWidth())
 	form := &formState{
 		kind:         formAdd,
 		returnScreen: m.screen,
@@ -64,7 +65,7 @@ func (m *Model) openEditForm() {
 	if link == nil {
 		return
 	}
-	width := m.bodyWidth()
+	width := formInputWidth(m.bodyWidth())
 	form := &formState{
 		kind:         formEdit,
 		oldAlias:     link.ShortAlias,
@@ -241,7 +242,7 @@ func (m *Model) replaceLinkInMemory(link model.Link, oldAlias string) {
 }
 
 func formInputWidth(width int) int {
-	w := width - 2
+	w := modalCardWidth(width) - 6
 	if w < 10 {
 		w = 10
 	}
@@ -269,48 +270,54 @@ func (m *Model) renderInput(ti textinput.Model) string {
 	return ti.View()
 }
 
-func (m *Model) formLines(width int) []string {
+func (m *Model) formLines(width, height int) []string {
 	form := m.form
 	if form == nil {
 		return nil
 	}
-	lines := make([]string, 0, 16)
-	if form.kind == formAdd {
-		lines = append(lines, "Add bookmark")
-	} else {
-		lines = append(lines, "Edit bookmark")
-		lines = append(lines, "Editing "+form.oldAlias)
+	innerW := cardInnerWidth(width)
+	lines := make([]string, 0, 18)
+	if form.kind == formEdit {
+		lines = append(lines, m.theme.mutedText(truncateDisplay("Editing "+form.oldAlias, innerW)))
 	}
-	lines = append(lines, "")
 	labels := []string{"short_alias", "original_url", "tags"}
 	for i, label := range labels {
+		focused := i == form.focus
 		marker := "  "
-		if i == form.focus {
+		if focused {
 			marker = "> "
 		}
 		labelLine := marker + label
-		if m.theme.plain && i == form.focus {
+		if m.theme.plain && focused {
 			labelLine = "> " + label + " (focused)"
 		}
-		lines = append(lines, m.theme.accentText(labelLine))
-		inputLine := "  " + m.renderInput(form.inputs[i])
-		lines = append(lines, truncateDisplay(inputLine, width))
+		labelLine = truncateDisplay(labelLine, innerW)
+		if focused {
+			labelLine = m.theme.accentText(labelLine)
+		} else {
+			labelLine = m.theme.mutedText(labelLine)
+		}
+		lines = append(lines, labelLine)
+		lines = append(lines, m.cardInputLine(m.renderInput(form.inputs[i]), innerW))
 		if errMsg := form.fieldErrors[formFields[i]]; errMsg != "" {
-			lines = append(lines, "  "+m.theme.errorText("error: "+errMsg))
+			lines = append(lines, m.theme.errorText(truncateDisplay("  error: "+errMsg, innerW)))
 		}
 	}
 	if form.banner != "" {
 		lines = append(lines, "")
-		for _, line := range wrapWords("Error: "+form.banner, width) {
+		for _, line := range wrapWords("Error: "+form.banner, innerW) {
 			lines = append(lines, m.theme.errorText(line))
 		}
 		if form.notFound {
-			lines = append(lines, "Press esc to return to the list.")
+			lines = append(lines, truncateDisplay("Press esc to return to the list.", innerW))
 		}
 	}
 	if form.submitting {
-		lines = append(lines, "")
-		lines = append(lines, m.spinner.View()+" Saving...")
+		lines = append(lines, "", m.spinner.View()+" Saving...")
 	}
-	return lines
+	title := "Add bookmark"
+	if form.kind == formEdit {
+		title = "Edit bookmark"
+	}
+	return m.renderCard(width, height, title, lines)
 }

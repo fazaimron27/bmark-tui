@@ -1,6 +1,5 @@
-bmark-tui dev                                                                   
-Purge | 4 links | sort: alias                                                   
-Purge                                                                           
+bmark-tui dev · Purge                                      4 links · sort: alias
+────────────────────────────────────────────────────────────────────────────────
 Permanently deletes soft-deleted tombstones locally and remotely.               
 Local tombstones: 3                                                             
 Remote: not configured (local-only purge)                                       
@@ -20,5 +19,6 @@ Dry run: off (d to toggle)
                                                                                 
                                                                                 
                                                                                 
-Press enter/y to run, d to toggle dry-run, esc to cancel/close                  
-? all keys | d dry-run | enter run | esc cancel/close                           
+                                                                                
+                                                                                
+d dry-run · enter run · esc cancel/close · ? all keys                           

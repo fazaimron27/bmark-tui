@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"strings"
+
 	"github.com/fazaimron27/bmark-tui/internal/store"
 )
 
@@ -9,31 +11,44 @@ func (m *Model) detailBody(width int) []string {
 	if link == nil {
 		return []string{"No bookmark selected."}
 	}
+	innerW := width - 4
+	if innerW < 10 {
+		innerW = 10
+	}
+	lines := make([]string, 0, 10)
+
+	alias := truncateDisplay(link.ShortAlias, innerW)
+	tags := link.Tags
+	if tags == "" {
+		tags = "—"
+	}
+	aliasW := displayWidth(alias)
+	tagsW := displayWidth(tags)
+	if aliasW+2+tagsW <= innerW {
+		heading := "  " + m.theme.headerText(alias) + strings.Repeat(" ", innerW-aliasW-tagsW) + m.theme.accentText(tags)
+		lines = append(lines, heading)
+	} else {
+		lines = append(lines, "  "+m.theme.headerText(alias))
+		lines = append(lines, "  "+m.theme.accentText(truncateDisplay(tags, innerW-2)))
+	}
+
 	urlWidth := width - 4
 	if urlWidth < 10 {
 		urlWidth = 10
 	}
-	lines := []string{
-		m.theme.title.Render("Bookmark detail"),
-		"",
-		"Alias: " + link.ShortAlias,
-		"URL:",
-	}
 	for _, line := range wrapDisplay(link.OriginalURL, urlWidth) {
 		lines = append(lines, "  "+line)
 	}
-	tags := link.Tags
-	if tags == "" {
-		tags = "-"
+
+	ruleW := innerW - 2
+	if ruleW < 1 {
+		ruleW = 1
 	}
+	lines = append(lines, "  "+m.theme.borderText(strings.Repeat("─", ruleW)))
 	lines = append(lines,
-		"Tags: "+tags,
-		"Visits: "+itoa(link.VisitCount),
-		"Inserted: "+store.FormatTime(link.InsertedAt),
-		"Updated: "+store.FormatTime(link.UpdatedAt),
-		"",
-		"Press e to edit, d to delete, o to open, y to copy.",
-		"Press esc/h/left/backspace to return to the list.",
+		"  "+m.theme.mutedText("Visits:")+"    "+itoa(link.VisitCount),
+		"  "+m.theme.mutedText("Inserted:")+"  "+store.FormatTime(link.InsertedAt),
+		"  "+m.theme.mutedText("Updated:")+"   "+store.FormatTime(link.UpdatedAt),
 	)
 	return lines
 }

@@ -10,7 +10,6 @@ import (
 
 	"github.com/fazaimron27/bmark-tui/internal/backup"
 	"github.com/fazaimron27/bmark-tui/internal/errtext"
-	"github.com/fazaimron27/bmark-tui/internal/model"
 )
 
 // --- backup modal ---
@@ -241,9 +240,9 @@ func (m *Model) closeImportModal() {
 }
 
 func (m *Model) importViewportHeight() int {
-	h := m.bodyHeight() - 8
-	if h < 3 {
-		h = 3
+	h := m.bodyHeight() - 4
+	if h < 1 {
+		h = 1
 	}
 	return h
 }
@@ -409,26 +408,6 @@ func (m *Model) handleImportDone(msg importDoneMsg) tea.Cmd {
 	state.resultOK = true
 	m.clearErrorBanner()
 	return m.refreshPreservingSelectionCmd()
-}
-
-func (m *Model) importPreviewContent(width int) []string {
-	state := m.importModal
-	if state == nil {
-		return nil
-	}
-	rows := make([]model.Link, 0, len(state.preview.Preview))
-	for _, row := range state.preview.Preview {
-		rows = append(rows, model.Link{
-			ShortAlias:  row.ShortAlias,
-			OriginalURL: row.OriginalURL,
-			Tags:        row.Tags,
-			VisitCount:  row.VisitCount,
-		})
-	}
-	if len(rows) == 0 {
-		return []string{"(no rows)"}
-	}
-	return linkTableLines(width, rows, -1)
 }
 
 func (m *Model) resizeTransferInputs() {

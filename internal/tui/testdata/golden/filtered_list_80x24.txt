@@ -1,5 +1,6 @@
-bmark-tui dev                                                                   
-List | 2 links | sort: alias | search: dev                                      
+bmark-tui dev · List                                       2 links · sort: alias
+filters: search: dev                                                            
+────────────────────────────────────────────────────────────────────────────────
   ALIAS              URL                             TAGS                 VISITS
 > alpha              https://alpha.example.com/docs  dev,go                    3
   delta              https://delta.example.com/日... dev,日本語                7
@@ -20,5 +21,4 @@ List | 2 links | sort: alias | search: dev
                                                                                 
                                                                                 
                                                                                 
-                                                                                
-? all keys | q quit | enter detail | a add | e edit | d del | / search | S sync 
+q quit · enter detail · a add · e edit · d del · / search · S sync · ? all keys 

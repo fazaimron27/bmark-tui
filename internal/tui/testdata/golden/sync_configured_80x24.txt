@@ -1,6 +1,5 @@
-bmark-tui dev                                                                   
-Sync | 4 links | sort: alias                                                    
-Sync                                                                            
+bmark-tui dev · Sync                                       4 links · sort: alias
+────────────────────────────────────────────────────────────────────────────────
 Remote: configured (demo.turso.io)                                              
 Dry run: on (d to toggle)                                                       
                                                                                 
@@ -20,5 +19,6 @@ Dry run: on (d to toggle)
                                                                                 
                                                                                 
                                                                                 
-Press enter to run, d to toggle dry-run, esc to close                           
-? all keys | d dry-run | enter run | esc cancel/close                           
+                                                                                
+                                                                                
+d dry-run · enter run · esc cancel/close · ? all keys                           

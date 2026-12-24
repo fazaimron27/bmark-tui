@@ -66,9 +66,9 @@ func (m *Model) closeSyncModal() {
 }
 
 func (m *Model) modalProgressHeight() int {
-	h := m.bodyHeight() - 9
-	if h < 3 {
-		h = 3
+	h := m.bodyHeight() - 5
+	if h < 1 {
+		h = 1
 	}
 	return h
 }
@@ -241,28 +241,35 @@ func (m *Model) syncModalHeaderLines() []string {
 	if state == nil {
 		return nil
 	}
-	lines := []string{"Sync"}
+	lines := make([]string, 0, 5)
 	switch state.configStatus {
 	case configLoading:
-		lines = append(lines, "Remote: checking configuration...")
+		lines = append(lines, m.theme.mutedText("Remote: checking configuration..."))
 	case configConfigured:
-		lines = append(lines, "Remote: configured ("+state.configHost+")")
+		lines = append(lines, m.theme.mutedText("Remote: configured ("+state.configHost+")"))
 	case configNotConfigured:
-		lines = append(lines, errtext.Lines(turso.SetupMessage())...)
+		for _, line := range errtext.Lines(turso.SetupMessage()) {
+			lines = append(lines, m.theme.warningText(line))
+		}
 	case configError:
-		lines = append(lines, "Remote: configuration error: "+state.configErr.Error())
+		lines = append(lines, m.theme.errorText("Remote: configuration error: "+state.configErr.Error()))
 	}
 	dryLabel := "off"
 	if state.dryRun {
 		dryLabel = "on"
 	}
-	lines = append(lines, "Dry run: "+dryLabel+" (d to toggle)")
+	dryLine := "Dry run: " + dryLabel + " (d to toggle)"
+	if state.dryRun {
+		lines = append(lines, m.theme.warningText(dryLine))
+	} else {
+		lines = append(lines, m.theme.mutedText(dryLine))
+	}
 	if state.running {
 		status := "Running"
 		if state.cancelling {
 			status = "Cancelling..."
 		}
-		lines = append(lines, m.spinner.View()+" "+status)
+		lines = append(lines, m.theme.accentText(m.spinner.View()+" "+status))
 	} else if state.finished {
 		if state.resultOK {
 			lines = append(lines, m.theme.successText("Completed"))

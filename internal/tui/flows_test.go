@@ -107,9 +107,8 @@ func TestAddFormFocusPasteValidationAndSuccess(t *testing.T) {
 		"error: must not contain spaces",
 		"error: must be a valid http or https URL",
 		"error: contains invalid tag 'bad tag!'",
-		"Error: short_alias must not contain spaces",
-		"original_url must be a valid http",
-		"https URL; tags contains invalid tag 'bad tag!'",
+		"Error: short_alias must not contain spaces; original_url must be a",
+		"valid http or https URL; tags contains invalid tag 'bad tag!'",
 	} {
 		if !strings.Contains(view, want) {
 			t.Fatalf("form view missing %q:\n%s", want, view)

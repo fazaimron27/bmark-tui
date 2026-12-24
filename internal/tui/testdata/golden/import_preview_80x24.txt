@@ -1,13 +1,13 @@
-bmark-tui dev                                                                   
-Import | 4 links | sort: alias                                                  
+bmark-tui dev · Import                                     4 links · sort: alias
+────────────────────────────────────────────────────────────────────────────────
 Import preview                                                                  
-Mode: skip (press m to toggle)                                                  
+Mode: skip (m toggles)                                                          
 Dry run import completed: created=1, updated=1, skipped=1, failed=0             
                                                                                 
-  ALIAS              URL                             TAGS                 VISITS
-  import-one         https://example.com/one         imported                  0
-  import-two         https://example.com/two         imported,work             5
-  import-three       https://example.com/three       -                         2
+ACTION    ALIAS              URL                     TAGS                 VISITS
+create    import-one         https://example.com/one imported                  0
+update    import-two         https://example.com/two imported,work             5
+skip      import-three       https://example.com/... —                         2
                                                                                 
                                                                                 
                                                                                 
@@ -18,7 +18,7 @@ Dry run import completed: created=1, updated=1, skipped=1, failed=0
                                                                                 
                                                                                 
                                                                                 
-Press enter to import, m to toggle mode, esc to cancel, j/k/pgup/pgdn to scroll 
                                                                                 
                                                                                 
-? all keys | m mode | enter preview/import | esc back/cancel                    
+                                                                                
+m mode · enter preview/import · esc back/cancel · ? all keys                    

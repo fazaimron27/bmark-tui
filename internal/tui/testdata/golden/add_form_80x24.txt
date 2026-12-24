@@ -1,24 +1,24 @@
-bmark-tui dev                                                                   
-Add bookmark | 4 links | sort: alias                                            
-Add bookmark                                                                    
-                                                                                
-> short_alias (focused)                                                         
-  short_alias                                                                   
-  original_url                                                                  
-  https://example.com                                                           
-  tags                                                                          
-  tag1, tag2 (optional)                                                         
+bmark-tui dev · Add bookmark                               4 links · sort: alias
+────────────────────────────────────────────────────────────────────────────────
                                                                                 
                                                                                 
                                                                                 
                                                                                 
                                                                                 
+   ╭─ Add bookmark ─────────────────────────────────────────────────────────╮   
+   │                                                                        │   
+   │ > short_alias (focused)                                                │   
+   │   short_alias                                                          │   
+   │   original_url                                                         │   
+   │   https://example.com                                                  │   
+   │   tags                                                                 │   
+   │   tag1, tag2 (optional)                                                │   
+   │                                                                        │   
+   ╰────────────────────────────────────────────────────────────────────────╯   
                                                                                 
                                                                                 
                                                                                 
                                                                                 
                                                                                 
                                                                                 
-                                                                                
-                                                                                
-? all keys | tab next | enter submit | esc cancel                               
+tab next · enter submit · esc cancel · ? all keys                               

@@ -3,6 +3,8 @@ package tui
 import (
 	"strconv"
 
+	"charm.land/lipgloss/v2"
+
 	"github.com/fazaimron27/bmark-tui/internal/model"
 )
 
@@ -51,8 +53,7 @@ func computeListColumns(width int) listColumns {
 	return cols
 }
 
-func listHeaderLine(width int) string {
-	cols := computeListColumns(width)
+func listHeaderLineWithCols(width int, cols listColumns) string {
 	line := "  " + padRight("ALIAS", cols.aliasW)
 	if cols.showURL {
 		line += " " + padRight("URL", cols.urlW)
@@ -64,8 +65,11 @@ func listHeaderLine(width int) string {
 	return padRight(truncateDisplay(line, width), width)
 }
 
-func listRowLine(width int, link model.Link, selected bool) string {
-	cols := computeListColumns(width)
+func listHeaderLine(width int) string {
+	return listHeaderLineWithCols(width, computeListColumns(width))
+}
+
+func listRowLineWithCols(width int, link model.Link, selected bool, cols listColumns) string {
 	marker := "  "
 	if selected {
 		marker = "> "
@@ -77,7 +81,7 @@ func listRowLine(width int, link model.Link, selected bool) string {
 	if cols.showTags {
 		tags := link.Tags
 		if tags == "" {
-			tags = "-"
+			tags = "—"
 		}
 		line += " " + padRight(truncateDisplay(tags, cols.tagsW), cols.tagsW)
 	}
@@ -85,15 +89,37 @@ func listRowLine(width int, link model.Link, selected bool) string {
 	return padRight(truncateDisplay(line, width), width)
 }
 
-// linkTableLines renders the shared list/preview table without selection
-// styling. selected < 0 renders no selected row.
-func linkTableLines(width int, links []model.Link, selected int) []string {
-	lines := make([]string, 0, len(links)+1)
-	lines = append(lines, listHeaderLine(width))
-	for i, link := range links {
-		lines = append(lines, listRowLine(width, link, i == selected))
+func listRowLine(width int, link model.Link, selected bool) string {
+	return listRowLineWithCols(width, link, selected, computeListColumns(width))
+}
+
+func (m *Model) listRowStyledLine(width int, link model.Link, selected bool) string {
+	cols := computeListColumns(width)
+	if selected {
+		return m.theme.selectedRow(listRowLineWithCols(width, link, true, cols))
 	}
-	return lines
+	marker := "  "
+	alias := padRight(truncateDisplay(link.ShortAlias, cols.aliasW), cols.aliasW)
+	line := marker + m.theme.headerText(alias)
+	if cols.showURL {
+		url := padRight(truncateDisplay(link.OriginalURL, cols.urlW), cols.urlW)
+		line += " " + url
+	}
+	if cols.showTags {
+		tags := link.Tags
+		if tags == "" {
+			tags = "—"
+		}
+		tagCell := padRight(truncateDisplay(tags, cols.tagsW), cols.tagsW)
+		if link.Tags == "" {
+			line += " " + m.theme.mutedText(tagCell)
+		} else {
+			line += " " + m.theme.accentText(tagCell)
+		}
+	}
+	visits := padLeft(strconv.Itoa(link.VisitCount), cols.visitsW)
+	line += " " + m.theme.mutedText(visits)
+	return padRight(line, width)
 }
 
 func (m *Model) listEmptyLines() []string {
@@ -102,13 +128,15 @@ func (m *Model) listEmptyLines() []string {
 	}
 	if m.hasActiveFilters() {
 		return []string{
-			"No bookmarks match your filters",
-			"Press c to clear filters",
+			"",
+			m.theme.headerText("No bookmarks match your filters"),
+			m.theme.mutedText("Press c to clear filters"),
 		}
 	}
 	return []string{
-		"No bookmarks saved yet",
-		"Press a to add a bookmark",
+		"",
+		m.theme.headerText("No bookmarks saved yet"),
+		m.theme.mutedText("Press a to add a bookmark"),
 	}
 }
 
@@ -116,7 +144,7 @@ func (m *Model) listTableBody(width, height int) []string {
 	if height < 1 {
 		height = 1
 	}
-	lines := []string{listHeaderLine(width)}
+	lines := []string{m.theme.mutedText(listHeaderLine(width))}
 	if len(m.links) == 0 {
 		lines = append(lines, m.listEmptyLines()...)
 		return lines
@@ -146,11 +174,7 @@ func (m *Model) listTableBody(width, height int) []string {
 		end = len(m.links)
 	}
 	for i := m.listOffset; i < end; i++ {
-		line := listRowLine(width, m.links[i], i == m.selected)
-		if i == m.selected {
-			line = m.theme.selectedRow(line)
-		}
-		lines = append(lines, line)
+		lines = append(lines, m.listRowStyledLine(width, m.links[i], i == m.selected))
 	}
 	return lines
 }
@@ -161,15 +185,71 @@ func (m *Model) listBody(width, height int) []string {
 		if m.filterInput.kind == "prefix" {
 			label = "Prefix: "
 		}
-		prompt := label + m.renderInput(m.filterInput.input)
-		prompt = truncateDisplay(prompt, width)
+		prompt := m.theme.accentText(label) + m.renderInput(m.filterInput.input)
+		if displayWidth(prompt) > width {
+			prompt = lipgloss.NewStyle().MaxWidth(width).Render(prompt)
+		}
 		tableHeight := height - 1
 		if tableHeight < 1 {
 			tableHeight = 1
 		}
-		lines := []string{m.theme.accentText(prompt)}
+		lines := []string{prompt}
 		lines = append(lines, m.listTableBody(width, tableHeight)...)
 		return lines
 	}
 	return m.listTableBody(width, height)
+}
+
+// importPreviewContent renders the dry-run import preview with an explicit
+// action column while keeping the same column breakpoints as the main list.
+func (m *Model) importPreviewContent(width int) []string {
+	state := m.importModal
+	if state == nil {
+		return nil
+	}
+	if len(state.preview.Preview) == 0 {
+		return []string{"(no rows)"}
+	}
+	actionW := 7
+	cols := computeListColumns(width)
+	cols.urlW -= actionW + 1
+	if cols.showURL && cols.urlW < 10 {
+		cols.showTags = false
+	}
+	if !cols.showURL {
+		cols.aliasW -= actionW + 1
+		if cols.aliasW < 4 {
+			cols.aliasW = 4
+		}
+	}
+	tableW := width - actionW - 1
+	if tableW < 4 {
+		tableW = 4
+	}
+	lines := make([]string, 0, len(state.preview.Preview)+1)
+	actionCell := func(action string) string {
+		cell := padRight(truncateDisplay(action, actionW), actionW)
+		switch action {
+		case "create":
+			return m.theme.successText(cell)
+		case "update":
+			return m.theme.warningText(cell)
+		case "skip":
+			return m.theme.mutedText(cell)
+		default:
+			return m.theme.mutedText(cell)
+		}
+	}
+	lines = append(lines, actionCell("ACTION")+" "+m.theme.mutedText(listHeaderLineWithCols(tableW, cols)))
+	for _, row := range state.preview.Preview {
+		link := model.Link{
+			ShortAlias:  row.ShortAlias,
+			OriginalURL: row.OriginalURL,
+			Tags:        row.Tags,
+			VisitCount:  row.VisitCount,
+		}
+		rowLine := listRowLineWithCols(tableW, link, false, cols)
+		lines = append(lines, actionCell(row.Action)+" "+rowLine)
+	}
+	return lines
 }

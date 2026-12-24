@@ -23,6 +23,8 @@ type theme struct {
 	err      lipgloss.Style
 	footer   lipgloss.Style
 	modal    lipgloss.Style
+	key      lipgloss.Style
+	border   lipgloss.Style
 }
 
 func newTheme(noColor bool) theme {
@@ -30,7 +32,7 @@ func newTheme(noColor bool) theme {
 		return theme{plain: true}
 	}
 	return theme{
-		title:    lipgloss.NewStyle().Bold(true),
+		title:    lipgloss.NewStyle().Bold(true).Foreground(lipgloss.Cyan),
 		header:   lipgloss.NewStyle().Bold(true),
 		selected: lipgloss.NewStyle().Reverse(true).Bold(true),
 		muted:    lipgloss.NewStyle().Faint(true),
@@ -40,6 +42,8 @@ func newTheme(noColor bool) theme {
 		err:      lipgloss.NewStyle().Foreground(lipgloss.Red).Bold(true),
 		footer:   lipgloss.NewStyle().Faint(true),
 		modal:    lipgloss.NewStyle().Bold(true),
+		key:      lipgloss.NewStyle().Foreground(lipgloss.Cyan).Bold(true),
+		border:   lipgloss.NewStyle().Faint(true),
 	}
 }
 
@@ -75,6 +79,22 @@ func (t theme) warningText(text string) string {
 
 func (t theme) accentText(text string) string {
 	return t.render(t.accent, text)
+}
+
+func (t theme) keyText(text string) string {
+	return t.render(t.key, text)
+}
+
+func (t theme) borderText(text string) string {
+	return t.render(t.border, text)
+}
+
+func (t theme) headerText(text string) string {
+	return t.render(t.header, text)
+}
+
+func (t theme) titleText(text string) string {
+	return t.render(t.title, text)
 }
 
 func itoa(value int) string {

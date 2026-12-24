@@ -1,9 +1,9 @@
-bmark-tui dev                                                                   
-List | 4 links | sort: alias | [|] loading                                      
+bmark-tui dev · List                           4 links · sort: alias · | loading
+────────────────────────────────────────────────────────────────────────────────
   ALIAS              URL                             TAGS                 VISITS
 > alpha              https://alpha.example.com/docs  dev,go                    3
   beta               https://beta.example.com/ver... reading                  12
-  gamma              https://gamma.example.com       -                         0
+  gamma              https://gamma.example.com       —                         0
   delta              https://delta.example.com/日... dev,日本語                7
                                                                                 
                                                                                 
@@ -21,4 +21,4 @@ List | 4 links | sort: alias | [|] loading
                                                                                 
                                                                                 
                                                                                 
-? all keys | q quit | enter detail | a add | e edit | d del | / search | S sync 
+q quit · enter detail · a add · e edit · d del · / search · S sync · ? all keys 

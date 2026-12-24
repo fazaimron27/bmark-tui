@@ -675,31 +675,8 @@ func (m *Model) bodyWidth() int {
 	return m.width
 }
 
-func (m *Model) footerStatusLines() []string {
-	var lines []string
-	if m.errorBanner != "" {
-		for i, line := range errtext.Lines(m.errorBanner) {
-			if i == 0 {
-				line = "Error: " + line
-			}
-			lines = append(lines, line)
-		}
-	}
-	if m.toast != "" {
-		lines = append(lines, errtext.Lines(m.toast)...)
-	}
-	if m.toastHint != "" {
-		lines = append(lines, errtext.Lines(m.toastHint)...)
-	}
-	return lines
-}
-
-func (m *Model) footerLineCount() int {
-	return len(m.footerStatusLines()) + 1
-}
-
 func (m *Model) bodyHeight() int {
-	h := m.height - 2 - m.footerLineCount()
+	h := m.height - len(m.headerLines()) - 2
 	if h < 1 {
 		h = 1
 	}
@@ -759,25 +736,6 @@ func (m *Model) linkCountLabel() string {
 		return "1 link"
 	}
 	return itoa(count) + " links"
-}
-
-func (m *Model) headerLines() []string {
-	title := m.versionLabel()
-	parts := []string{m.viewName(), m.linkCountLabel(), "sort: " + m.filter.Sort}
-	if search := m.filterChipValue("search"); search != "" {
-		parts = append(parts, "search: "+search)
-	}
-	if prefix := m.filterChipValue("prefix"); prefix != "" {
-		parts = append(parts, "prefix: "+prefix)
-	}
-	if m.filter.Tag != "" {
-		parts = append(parts, "tag: "+m.filter.Tag)
-	}
-	if m.anyLoading() {
-		parts = append(parts, "["+m.spinner.View()+"] loading")
-	}
-	meta := strings.Join(parts, " | ")
-	return []string{title, meta}
 }
 
 func (m *Model) footerActions() []string {
