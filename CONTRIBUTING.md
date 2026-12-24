@@ -28,6 +28,10 @@ collide with the Elixir installation.
 - `internal/purge` — remote/local tombstone purge orchestration.
 - `internal/platform` — OS opener/clipboard command selection, TTY check,
   shell quoting.
+- `internal/update` — GitHub release checks, semantic-version comparison,
+  SHA-256-verified archive download, and in-place executable replacement.
+- `internal/version` — build metadata and version display from ldflags or Go
+  build info.
 - `internal/compat` — reverse-interop fixture generator (development helper,
   not shipped in the binary).
 - `test/helpers` — shared fakes (clock, opener, clipboard, output capture).
@@ -72,8 +76,9 @@ make release-snapshot # goreleaser snapshot + Linux binary smoke/static check
 ```
 
 TUI tests use fakes only (store, backup, opener, clipboard, sync/purge
-runners, TTY check, clock); no real timers, network, browser, clipboard, or
-database. View goldens live in `internal/tui/testdata/golden/` and are updated
+runners, updater, TTY check, clock); no real timers, network, browser,
+clipboard, or database. Update-package tests use `httptest` and temporary
+files. View goldens live in `internal/tui/testdata/golden/` and are updated
 with:
 
 ```bash
@@ -116,5 +121,7 @@ See `testdata/compat/README.md` for fixture details and generation notes.
 Use conventional commit subjects (e.g. `feat(store): ...`, `fix(cli): ...`,
 `test(compat): ...`, `docs(readme): ...`). Release tags match `v*` and trigger
 `.github/workflows/release.yml` (GoReleaser) producing static archives for
-Linux/macOS/Windows amd64/arm64 and `checksums.txt`. See `MIGRATION.md` for the
-cutover and rollback runbook.
+Linux/macOS/Windows amd64/arm64 and `checksums.txt`. CI also runs on tag
+pushes, and the release workflow runs the test suite on Linux, macOS, and
+Windows before GoReleaser publishes and attests the release artifacts. See
+`MIGRATION.md` for the cutover and rollback runbook.

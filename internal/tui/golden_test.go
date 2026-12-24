@@ -267,6 +267,18 @@ func TestViewGoldens(t *testing.T) {
 			},
 		},
 		{
+			name: "upgrade_available_50x10", width: 50, height: 10,
+			setup: func(t *testing.T, m *Model) {
+				m.deps.Updater = &fakeUpdateService{checkResult: update.CheckResult{
+					Current: "v0.2.0", Latest: "v0.3.0", UpdateAvailable: true,
+					ReleaseURL: "https://github.com/fazaimron27/bmark-tui/releases/tag/v0.3.0",
+				}}
+				loadModel(t, m, sampleLinks(), sampleTags())
+				cmd := press(m, "u")
+				pressMsg(m, runFirst(t, cmd))
+			},
+		},
+		{
 			name: "toast_restore_80x24", width: 80, height: 24,
 			setup: func(t *testing.T, m *Model) {
 				loadModel(t, m, sampleLinks(), sampleTags())

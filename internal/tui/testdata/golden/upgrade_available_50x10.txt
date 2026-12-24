@@ -1,0 +1,10 @@
+bmark-tui dev · Upgrade      4 links · sort: alias
+  Current: v0.2.0                                 
+  Latest:  v0.3.0                                 
+  Release:                                        
+  https://github.com/fazaimron27/bmark-tui/r      
+  eleases/tag/v0.3.0                              
+                                                  
+  The release checksum is verified before         
+                                                  
+enter run · esc cancel/close · ? all keys         

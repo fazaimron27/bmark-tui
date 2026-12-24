@@ -66,6 +66,12 @@ func TestUpgradeCheckOutputs(t *testing.T) {
 			wantStdout: "bmark-tui v0.2.0 is up to date\n",
 		},
 		{
+			name:       "newer than latest",
+			check:      update.CheckResult{Current: "v0.4.0", Latest: "v0.3.0", UpToDate: true, NewerThanLatest: true},
+			wantCode:   0,
+			wantStdout: "bmark-tui v0.4.0 is newer than the latest release (v0.3.0)\n",
+		},
+		{
 			name: "development build",
 			check: update.CheckResult{
 				Current: "dev", Latest: "v0.3.0", Development: true,
@@ -141,6 +147,15 @@ func TestUpgradeCommand(t *testing.T) {
 		}}
 		result := h.run("upgrade")
 		assertResult(t, result, 0, "bmark-tui v0.2.0 is up to date\n", "")
+	})
+
+	t.Run("newer than latest", func(t *testing.T) {
+		h := newCLIHarness(t)
+		h.updater = &fakeUpdateService{upgradeResult: update.Result{
+			Current: "v0.4.0", Latest: "v0.3.0", UpToDate: true, NewerThanLatest: true,
+		}}
+		result := h.run("upgrade")
+		assertResult(t, result, 0, "bmark-tui v0.4.0 is newer than the latest release (v0.3.0)\n", "")
 	})
 
 	t.Run("development build", func(t *testing.T) {

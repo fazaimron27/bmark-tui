@@ -18,7 +18,7 @@ builds:
       - -trimpath
     ldflags:
       - -s -w
-      - -X github.com/fazaimron27/bmark-tui/internal/version.Version={{.Version}}
+      - -X github.com/fazaimron27/bmark-tui/internal/version.Version=v{{.Version}}
       - -X github.com/fazaimron27/bmark-tui/internal/version.Commit={{.ShortCommit}}
       - -X github.com/fazaimron27/bmark-tui/internal/version.Date={{.CommitDate}}
 

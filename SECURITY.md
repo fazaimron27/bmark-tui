@@ -35,6 +35,22 @@ sync tokens, passphrases, or personal bookmarks in reports or fixtures.
 - Backups/exports contain plaintext bookmarks (including tags) and should be
   protected accordingly.
 
+## Update trust model
+
+- `bmark-tui upgrade` and the TUI's `u` action fetch release metadata from the
+  public GitHub Releases API over HTTPS. Requests are unauthenticated and
+  therefore subject to GitHub's rate limits.
+- The platform archive and `checksums.txt` are downloaded from the same GitHub
+  release over HTTPS. The archive's SHA-256 digest must match the entry in
+  `checksums.txt` before the running executable is replaced; a mismatch,
+  missing asset, or extraction error leaves the existing binary untouched.
+- Release archives and `checksums.txt` are not code-signed. Trust is anchored in
+  the GitHub repository account, TLS, and release provenance attestations
+  published by the release workflow. You can verify an archive with
+  `gh attestation verify <archive> --repo fazaimron27/bmark-tui`.
+- Development builds and unparseable versions are reported but never
+  self-updated, and the updater never downgrades to an older release.
+
 ## Supported versions
 
 Security fixes are provided for the latest 0.x release.

@@ -231,6 +231,11 @@ func UpgradeCheckSummary(result update.CheckResult) string {
 			message += "\nRelease: " + result.ReleaseURL
 		}
 		return message
+	case result.NewerThanLatest:
+		if result.Latest != "" {
+			return fmt.Sprintf("bmark-tui %s is newer than the latest release (%s)", result.Current, result.Latest)
+		}
+		return fmt.Sprintf("bmark-tui %s is newer than the latest release", result.Current)
 	default:
 		return fmt.Sprintf("bmark-tui %s is up to date", result.Current)
 	}
@@ -251,6 +256,11 @@ func UpgradeResultSummary(result update.Result) string {
 			message += " (" + result.InstallPath + ")"
 		}
 		return message
+	case result.NewerThanLatest:
+		if result.Latest != "" {
+			return fmt.Sprintf("bmark-tui %s is newer than the latest release (%s)", result.Current, result.Latest)
+		}
+		return fmt.Sprintf("bmark-tui %s is newer than the latest release", result.Current)
 	default:
 		return fmt.Sprintf("bmark-tui %s is up to date", result.Current)
 	}

@@ -413,6 +413,19 @@ func (f *fakeUpdateService) setUpgradeResult(result update.Result, err error) {
 	f.upgradeErr = err
 }
 
+func (f *fakeUpdateService) setCheckResult(result update.CheckResult, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.checkResult = result
+	f.checkErr = err
+}
+
+func (f *fakeUpdateService) lastCurrentVersion() string {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.lastCurrent
+}
+
 func (f *fakeUpdateService) calls() (checkCalls, upgradeCalls int) {
 	f.mu.Lock()
 	defer f.mu.Unlock()

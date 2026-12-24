@@ -2,6 +2,27 @@
 
 All notable changes to `bmark-tui` are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- Reopening the TUI upgrade modal after a successful in-place upgrade now
+  checks against the version just installed and shows a restart reminder
+  instead of offering the same update again.
+- Release builds now display a `v`-prefixed version (for example `v0.3.0`) in
+  `--version` and the TUI header.
+- `upgrade --check` reports when the running version is newer than the latest
+  published release instead of saying it is up to date.
+- Update downloads reject non-regular zip entries, use a shorter timeout for
+  GitHub API requests than for archive downloads, and use a unique backup name
+  when replacing a running Windows executable.
+
+### Changed
+
+- CI now also runs on release tag pushes. The release workflow runs tests on
+  Linux, macOS, and Windows before publishing and attests the release
+  artifacts.
+
 ## [v0.3.0] — 2026-12-24
 
 ### Added

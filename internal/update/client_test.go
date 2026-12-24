@@ -169,6 +169,7 @@ func TestCheck(t *testing.T) {
 		wantLatest      string
 		wantAvailable   bool
 		wantUpToDate    bool
+		wantNewer       bool
 		wantDevelopment bool
 	}{
 		{
@@ -194,6 +195,7 @@ func TestCheck(t *testing.T) {
 			wantCurrent:  "v0.4.0",
 			wantLatest:   "v0.3.0",
 			wantUpToDate: true,
+			wantNewer:    true,
 		},
 		{
 			name:            "development build",
@@ -227,9 +229,9 @@ func TestCheck(t *testing.T) {
 			if got.Current != tt.wantCurrent || got.Latest != tt.wantLatest {
 				t.Fatalf("Check() = %+v, want current=%q latest=%q", got, tt.wantCurrent, tt.wantLatest)
 			}
-			if got.UpdateAvailable != tt.wantAvailable || got.UpToDate != tt.wantUpToDate || got.Development != tt.wantDevelopment {
-				t.Fatalf("Check() flags = %+v, want available=%v upToDate=%v development=%v",
-					got, tt.wantAvailable, tt.wantUpToDate, tt.wantDevelopment)
+			if got.UpdateAvailable != tt.wantAvailable || got.UpToDate != tt.wantUpToDate || got.NewerThanLatest != tt.wantNewer || got.Development != tt.wantDevelopment {
+				t.Fatalf("Check() flags = %+v, want available=%v upToDate=%v newer=%v development=%v",
+					got, tt.wantAvailable, tt.wantUpToDate, tt.wantNewer, tt.wantDevelopment)
 			}
 			if got.ReleaseURL == "" {
 				t.Fatal("Check() release URL is empty")
@@ -448,6 +450,7 @@ func TestUpgradeErrorCases(t *testing.T) {
 		current       string
 		wantErr       string
 		wantUpToDate  bool
+		wantNewer     bool
 		wantDev       bool
 		wantDownloads int64
 	}{
@@ -456,6 +459,14 @@ func TestUpgradeErrorCases(t *testing.T) {
 			release:       testRelease{TagName: "v0.2.0"},
 			current:       "v0.2.0",
 			wantUpToDate:  true,
+			wantDownloads: 0,
+		},
+		{
+			name:          "newer than latest skips downloads",
+			release:       testRelease{TagName: "v0.2.0"},
+			current:       "v0.3.0",
+			wantUpToDate:  true,
+			wantNewer:     true,
 			wantDownloads: 0,
 		},
 		{
@@ -517,6 +528,15 @@ func TestUpgradeErrorCases(t *testing.T) {
 			current: "v0.2.0",
 			wantErr: "does not contain bmark-tui",
 		},
+		{
+			name: "corrupt archive",
+			release: testRelease{TagName: "v0.3.0", Assets: []testAsset{
+				{Name: "checksums.txt", Data: checksumFile(assetName, []byte("not a gzip archive"))},
+				{Name: assetName, Data: []byte("not a gzip archive")},
+			}},
+			current: "v0.2.0",
+			wantErr: "failed to extract " + assetName,
+		},
 	}
 
 	for _, tt := range tests {
@@ -543,7 +563,7 @@ func TestUpgradeErrorCases(t *testing.T) {
 			if err != nil {
 				t.Fatalf("Upgrade() error = %v", err)
 			}
-			if result.UpToDate != tt.wantUpToDate || result.Development != tt.wantDev || result.Updated {
+			if result.UpToDate != tt.wantUpToDate || result.NewerThanLatest != tt.wantNewer || result.Development != tt.wantDev || result.Updated {
 				t.Fatalf("Upgrade() result = %+v", result)
 			}
 			if downloads != tt.wantDownloads {
@@ -584,5 +604,137 @@ func TestUpgradeCanceledBeforeInstall(t *testing.T) {
 	}
 	if string(got) != "old binary" {
 		t.Fatalf("binary changed after cancellation: %q", got)
+	}
+}
+
+func TestNewClientDefaults(t *testing.T) {
+	client := NewClient()
+	if client.APIBaseURL != defaultAPIBaseURL {
+		t.Fatalf("APIBaseURL = %q, want %q", client.APIBaseURL, defaultAPIBaseURL)
+	}
+	if client.GOOS != runtime.GOOS || client.GOARCH != runtime.GOARCH {
+		t.Fatalf("platform = %s/%s, want %s/%s", client.GOOS, client.GOARCH, runtime.GOOS, runtime.GOARCH)
+	}
+	if client.HTTPClient == nil || client.HTTPClient.Timeout != defaultDownloadTimeout {
+		t.Fatalf("HTTPClient = %+v, want timeout %v", client.HTTPClient, defaultDownloadTimeout)
+	}
+
+	var zero Client
+	if got := zero.apiBaseURL(); got != defaultAPIBaseURL {
+		t.Fatalf("zero apiBaseURL() = %q, want %q", got, defaultAPIBaseURL)
+	}
+	if got := zero.httpClient().Timeout; got != defaultDownloadTimeout {
+		t.Fatalf("zero httpClient timeout = %v, want %v", got, defaultDownloadTimeout)
+	}
+	if got := zero.goos(); got != runtime.GOOS {
+		t.Fatalf("zero goos() = %q, want %q", got, runtime.GOOS)
+	}
+	if got := zero.goarch(); got != runtime.GOARCH {
+		t.Fatalf("zero goarch() = %q, want %q", got, runtime.GOARCH)
+	}
+}
+
+func TestExtractBinarySkipsZipSymlink(t *testing.T) {
+	var buf bytes.Buffer
+	zw := zip.NewWriter(&buf)
+	hdr := &zip.FileHeader{Name: "bmark-tui.exe", Method: zip.Store}
+	hdr.SetMode(os.ModeSymlink | 0o777)
+	w, err := zw.CreateHeader(hdr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := w.Write([]byte("target")); err != nil {
+		t.Fatal(err)
+	}
+	if err := zw.Close(); err != nil {
+		t.Fatal(err)
+	}
+	archivePath := filepath.Join(t.TempDir(), "bmark-tui_0.3.0_windows_amd64.zip")
+	if err := os.WriteFile(archivePath, buf.Bytes(), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var dst bytes.Buffer
+	err = extractBinary(archivePath, "bmark-tui_0.3.0_windows_amd64.zip", &dst)
+	if err == nil || !strings.Contains(err.Error(), "does not contain bmark-tui.exe") {
+		t.Fatalf("extractBinary() error = %v, want does not contain bmark-tui.exe", err)
+	}
+	if dst.Len() != 0 {
+		t.Fatalf("extractBinary() wrote symlink target: %q", dst.String())
+	}
+}
+
+func TestInstallArchiveBinaryReadOnlyDir(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("chmod read-only directories are not enforced on Windows")
+	}
+	archive := makeTarGz(t, map[string]string{"bmark-tui": "new binary"})
+	archivePath := filepath.Join(t.TempDir(), "bmark-tui_0.3.0_linux_amd64.tar.gz")
+	if err := os.WriteFile(archivePath, archive, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	dir := filepath.Join(t.TempDir(), "bin")
+	if err := os.Mkdir(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(dir, "bmark-tui")
+	if err := os.WriteFile(exe, []byte("old binary"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(dir, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(dir, 0o755) })
+
+	err := installArchiveBinary(exe, archivePath, "bmark-tui_0.3.0_linux_amd64.tar.gz")
+	if err == nil {
+		t.Skip("install directory remained writable (running as root?)")
+	}
+	if !strings.Contains(err.Error(), "read-only or managed by a package manager") {
+		t.Fatalf("installArchiveBinary() error = %v, want read-only guidance", err)
+	}
+	got, readErr := os.ReadFile(exe)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(got) != "old binary" {
+		t.Fatalf("binary changed in read-only dir: %q", got)
+	}
+}
+
+func TestDownloadBytesLimit(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("0123456789"))
+	}))
+	defer srv.Close()
+	client := &Client{HTTPClient: srv.Client()}
+
+	if _, err := client.downloadBytes(context.Background(), srv.URL, 5); err == nil || !strings.Contains(err.Error(), "download exceeds 5 bytes") {
+		t.Fatalf("downloadBytes() error = %v, want size limit", err)
+	}
+	got, err := client.downloadBytes(context.Background(), srv.URL, 10)
+	if err != nil {
+		t.Fatalf("downloadBytes() at limit error = %v", err)
+	}
+	if string(got) != "0123456789" {
+		t.Fatalf("downloadBytes() = %q", got)
+	}
+}
+
+func TestCopyLimited(t *testing.T) {
+	var dst bytes.Buffer
+	n, err := copyLimited(&dst, strings.NewReader("abcd"), 3)
+	if err == nil || !strings.Contains(err.Error(), "exceeds 3 bytes") {
+		t.Fatalf("copyLimited() error = %v (n=%d), want size limit", err, n)
+	}
+
+	dst.Reset()
+	n, err = copyLimited(&dst, strings.NewReader("abc"), 3)
+	if err != nil {
+		t.Fatalf("copyLimited() error = %v", err)
+	}
+	if n != 3 || dst.String() != "abc" {
+		t.Fatalf("copyLimited() = %d, %q", n, dst.String())
 	}
 }

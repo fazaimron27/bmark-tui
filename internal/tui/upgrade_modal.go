@@ -17,6 +17,9 @@ type upgradeModalState struct {
 	checkErr    error
 	checkCancel context.CancelFunc
 	check       update.CheckResult
+	// restartPending is set when a previous in-place upgrade installed a new
+	// version in this session but the process still runs the old binary.
+	restartPending string
 
 	running    bool
 	cancelling bool
@@ -35,14 +38,15 @@ type upgradeModalState struct {
 func (m *Model) openUpgradeModal() tea.Cmd {
 	checkCtx, cancel := context.WithCancel(m.ctx)
 	state := &upgradeModalState{
-		checking:    true,
-		checkCancel: cancel,
+		checking:       true,
+		checkCancel:    cancel,
+		restartPending: strings.TrimSpace(m.pendingRestartVersion),
 	}
 	state.checkReqID = m.nextReqID()
 	m.upgradeModal = state
 	m.overlay = overlayUpgrade
 	return tea.Batch(
-		checkUpdateCmd(checkCtx, m.deps.Updater, m.deps.Version, state.checkReqID),
+		checkUpdateCmd(checkCtx, m.deps.Updater, m.updateCheckVersion(), state.checkReqID),
 		m.spinner.Tick,
 	)
 }
@@ -143,7 +147,7 @@ func (m *Model) startUpgradeRun() tea.Cmd {
 	state.lines = nil
 
 	return tea.Batch(
-		startUpgradeRunCmd(runCtx, m.deps.Updater, m.deps.Version, runID, progressCh, doneCh),
+		startUpgradeRunCmd(runCtx, m.deps.Updater, m.updateCheckVersion(), runID, progressCh, doneCh),
 		m.spinner.Tick,
 	)
 }
@@ -203,6 +207,14 @@ drained:
 	state.result = msg.result
 	if msg.result.Updated {
 		state.check.UpdateAvailable = false
+		latest := strings.TrimSpace(msg.result.Latest)
+		if latest == "" {
+			latest = strings.TrimSpace(state.check.Latest)
+		}
+		if latest != "" {
+			m.pendingRestartVersion = latest
+			state.restartPending = latest
+		}
 	}
 	return nil
 }
@@ -237,6 +249,12 @@ func (m *Model) upgradeBodyLines(width, height int) []string {
 	if releaseURL != "" && !state.checking && state.checkErr == nil {
 		for _, line := range wrapWords("Release: "+releaseURL, innerW) {
 			lines = append(lines, m.theme.mutedText(line))
+		}
+	}
+	if state.restartPending != "" && !state.checking && state.checkErr == nil && !state.running && !state.finished {
+		message := "Updated to " + state.restartPending + " — restart bmark-tui to use it."
+		for _, line := range wrapWords(message, innerW) {
+			lines = append(lines, m.theme.warningText(line))
 		}
 	}
 	if notes := strings.TrimSpace(state.check.Notes); notes != "" && !state.checking && state.checkErr == nil && !state.running && !state.finished {
@@ -283,6 +301,9 @@ func (m *Model) upgradeBodyLines(width, height int) []string {
 				}
 			}
 			if state.result.Updated {
+				// The TUI keeps running the old binary after an in-place
+				// replacement, so a restart is needed even on Unix where the
+				// CLI can exit without this hint.
 				for _, line := range wrapWords(errtext.UpgradeRestartHint, innerW) {
 					lines = append(lines, m.theme.warningText(line))
 				}

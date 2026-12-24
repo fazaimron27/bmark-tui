@@ -23,15 +23,16 @@ import (
 )
 
 const (
-	repoOwner             = "fazaimron27"
-	repoName              = "bmark-tui"
-	defaultAPIBaseURL     = "https://api.github.com"
-	userAgent             = "bmark-tui-updater"
-	maxReleaseBody        = 2 << 20
-	maxChecksumsSize      = 1 << 20
-	maxArchiveSize        = 256 << 20
-	maxBinarySize         = 256 << 20
-	defaultRequestTimeout = 2 * time.Minute
+	repoOwner              = "fazaimron27"
+	repoName               = "bmark-tui"
+	defaultAPIBaseURL      = "https://api.github.com"
+	userAgent              = "bmark-tui-updater"
+	maxReleaseBody         = 2 << 20
+	maxChecksumsSize       = 1 << 20
+	maxArchiveSize         = 256 << 20
+	maxBinarySize          = 256 << 20
+	apiRequestTimeout      = 30 * time.Second
+	defaultDownloadTimeout = 10 * time.Minute
 )
 
 // Service is the update-check and self-upgrade surface shared by the CLI and
@@ -48,6 +49,7 @@ type CheckResult struct {
 	Latest          string
 	UpdateAvailable bool
 	UpToDate        bool
+	NewerThanLatest bool
 	Development     bool
 	ReleaseURL      string
 	Notes           string
@@ -63,8 +65,12 @@ type Result struct {
 	Notes           string
 	Development     bool
 	UpToDate        bool
+	NewerThanLatest bool
 	Updated         bool
 	InstallPath     string
+	// RestartRequired is true on platforms where the running executable cannot
+	// be replaced in place (Windows) and a restart is required to run the new
+	// binary.
 	RestartRequired bool
 }
 
@@ -101,7 +107,7 @@ type Client struct {
 // and the current platform.
 func NewClient() *Client {
 	return &Client{
-		HTTPClient: &http.Client{Timeout: defaultRequestTimeout},
+		HTTPClient: &http.Client{Timeout: defaultDownloadTimeout},
 		APIBaseURL: defaultAPIBaseURL,
 		GOOS:       runtime.GOOS,
 		GOARCH:     runtime.GOARCH,
@@ -112,7 +118,7 @@ func (c *Client) httpClient() *http.Client {
 	if c != nil && c.HTTPClient != nil {
 		return c.HTTPClient
 	}
-	return &http.Client{Timeout: defaultRequestTimeout}
+	return &http.Client{Timeout: defaultDownloadTimeout}
 }
 
 func (c *Client) apiBaseURL() string {
@@ -163,9 +169,13 @@ func (c *Client) Check(ctx context.Context, currentVersion string) (CheckResult,
 		result.Development = true
 		return result, nil
 	}
-	if CompareVersions(current, latest) < 0 {
+	switch CompareVersions(current, latest) {
+	case -1:
 		result.UpdateAvailable = true
-	} else {
+	case 1:
+		result.UpToDate = true
+		result.NewerThanLatest = true
+	default:
 		result.UpToDate = true
 	}
 	return result, nil
@@ -187,11 +197,12 @@ func (c *Client) Upgrade(ctx context.Context, currentVersion string, onProgress 
 		return Result{}, err
 	}
 	result := Result{
-		Current:     check.Current,
-		Latest:      check.Latest,
-		ReleaseURL:  check.ReleaseURL,
-		Notes:       check.Notes,
-		Development: check.Development,
+		Current:         check.Current,
+		Latest:          check.Latest,
+		ReleaseURL:      check.ReleaseURL,
+		Notes:           check.Notes,
+		Development:     check.Development,
+		NewerThanLatest: check.NewerThanLatest,
 	}
 	if check.Development {
 		return result, nil
@@ -257,6 +268,9 @@ func (c *Client) Upgrade(ctx context.Context, currentVersion string, onProgress 
 }
 
 func (c *Client) fetchLatestRelease(ctx context.Context) (releaseInfo, error) {
+	ctx, cancel := context.WithTimeout(ctx, apiRequestTimeout)
+	defer cancel()
+
 	endpoint := c.apiBaseURL() + "/repos/" + repoOwner + "/" + repoName + "/releases/latest"
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
@@ -472,7 +486,7 @@ func installArchiveBinary(executable, archivePath, assetName string) error {
 	}
 
 	if runtime.GOOS == "windows" {
-		backup := executable + ".old"
+		backup := fmt.Sprintf("%s.old.%d", executable, time.Now().UnixNano())
 		_ = os.Remove(backup)
 		if err := os.Rename(executable, backup); err != nil {
 			return fmt.Errorf("cannot replace %s: %w", executable, err)
@@ -507,7 +521,7 @@ func extractBinary(archivePath, assetName string, dst io.Writer) error {
 		}
 		defer func() { _ = zr.Close() }()
 		for _, f := range zr.File {
-			if f.FileInfo().IsDir() {
+			if f.FileInfo().IsDir() || !f.Mode().IsRegular() {
 				continue
 			}
 			if path.Base(strings.ReplaceAll(f.Name, "\\", "/")) != binaryName {

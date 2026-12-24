@@ -118,6 +118,58 @@ func TestUpgradeModalAvailableAndSuccess(t *testing.T) {
 	}
 }
 
+func TestUpgradeModalReopenAfterRestartPending(t *testing.T) {
+	fake := &fakeUpdateService{
+		checkResult: update.CheckResult{
+			Current: "v0.2.0", Latest: "v0.3.0", UpdateAvailable: true,
+		},
+		upgradeResult: update.Result{
+			Current: "v0.2.0", Latest: "v0.3.0", Updated: true,
+			InstallPath: "/usr/local/bin/bmark-tui",
+		},
+	}
+	m := newTestModel(t, Deps{Updater: fake, Version: "bmark-tui v0.2.0"})
+	loadModel(t, m, sampleLinks(), sampleTags())
+
+	cmd := press(m, "u")
+	pressMsg(m, runFirst(t, cmd))
+	driveUpgradeRun(t, m, press(m, "enter"))
+	press(m, "esc")
+
+	fake.setCheckResult(update.CheckResult{
+		Current: "v0.3.0", Latest: "v0.3.0", UpToDate: true,
+	}, nil)
+	cmd = press(m, "u")
+	checkMsg := runFirst(t, cmd)
+	if got := fake.lastCurrentVersion(); got != "v0.3.0" {
+		t.Fatalf("reopened check version = %q, want v0.3.0", got)
+	}
+	pressMsg(m, checkMsg)
+
+	if m.upgradeModal == nil || m.upgradeModal.canUpgrade() {
+		t.Fatalf("reopened modal should not offer the same upgrade: %+v", m.upgradeModal)
+	}
+	view := m.render()
+	for _, want := range []string{
+		"Current: v0.3.0",
+		"Updated to v0.3.0 — restart bmark-tui to use it.",
+		"bmark-tui v0.3.0 is up to date",
+	} {
+		if !strings.Contains(view, want) {
+			t.Fatalf("reopened view missing %q:\n%s", want, view)
+		}
+	}
+	if strings.Contains(view, "Press enter/y to update") {
+		t.Fatalf("reopened view still offers upgrade:\n%s", view)
+	}
+	if cmd := press(m, "enter"); cmd != nil {
+		t.Fatal("enter on reopened up-to-date modal returned command")
+	}
+	if _, upgradeCalls := fake.calls(); upgradeCalls != 1 {
+		t.Fatalf("upgrade calls = %d, want 1", upgradeCalls)
+	}
+}
+
 func TestUpgradeModalCheckStates(t *testing.T) {
 	t.Run("up to date", func(t *testing.T) {
 		fake := &fakeUpdateService{checkResult: update.CheckResult{

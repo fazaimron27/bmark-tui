@@ -70,6 +70,11 @@ type Model struct {
 	pendingSelectAlias string
 	pendingSelectIndex int
 
+	// pendingRestartVersion is the release version installed in place during
+	// this TUI session. The running process still executes the old binary, so
+	// subsequent update checks compare against the version now on disk.
+	pendingRestartVersion string
+
 	errorBanner string
 	bannerKind  string
 	toast       string
@@ -719,6 +724,13 @@ func (m *Model) bodyHeight() int {
 		h = 1
 	}
 	return h
+}
+
+func (m *Model) updateCheckVersion() string {
+	if version := strings.TrimSpace(m.pendingRestartVersion); version != "" {
+		return version
+	}
+	return m.deps.Version
 }
 
 func (m *Model) versionLabel() string {

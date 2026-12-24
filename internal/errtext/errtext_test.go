@@ -12,6 +12,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/purge"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
+	"github.com/fazaimron27/bmark-tui/internal/update"
 )
 
 func TestOperationError(t *testing.T) {
@@ -203,6 +204,112 @@ func TestRestoreHint(t *testing.T) {
 	noTags := RestoreHint(&model.Link{ShortAlias: "gh", OriginalURL: "https://github.com"}, "linux")
 	if strings.Contains(noTags, "--tags") {
 		t.Fatalf("RestoreHint(no tags) = %q", noTags)
+	}
+}
+
+func TestUpgradeMessages(t *testing.T) {
+	t.Parallel()
+
+	checkCases := []struct {
+		name   string
+		result update.CheckResult
+		want   string
+	}{
+		{
+			name:   "update available with url",
+			result: update.CheckResult{Current: "v0.2.0", Latest: "v0.3.0", UpdateAvailable: true, ReleaseURL: "https://example.test/v0.3.0"},
+			want:   "Update available: v0.2.0 -> v0.3.0\nRelease: https://example.test/v0.3.0",
+		},
+		{
+			name:   "update available without url",
+			result: update.CheckResult{Current: "v0.2.0", Latest: "v0.3.0", UpdateAvailable: true},
+			want:   "Update available: v0.2.0 -> v0.3.0",
+		},
+		{
+			name:   "up to date",
+			result: update.CheckResult{Current: "v0.3.0", Latest: "v0.3.0", UpToDate: true},
+			want:   "bmark-tui v0.3.0 is up to date",
+		},
+		{
+			name:   "newer than latest",
+			result: update.CheckResult{Current: "v0.4.0", Latest: "v0.3.0", UpToDate: true, NewerThanLatest: true},
+			want:   "bmark-tui v0.4.0 is newer than the latest release (v0.3.0)",
+		},
+		{
+			name:   "newer than latest without latest",
+			result: update.CheckResult{Current: "v0.4.0", UpToDate: true, NewerThanLatest: true},
+			want:   "bmark-tui v0.4.0 is newer than the latest release",
+		},
+		{
+			name:   "development with url",
+			result: update.CheckResult{Current: "dev", Latest: "v0.3.0", Development: true, ReleaseURL: "https://example.test/v0.3.0"},
+			want:   "Current version dev is a development build; latest release is v0.3.0\nRelease: https://example.test/v0.3.0",
+		},
+		{
+			name:   "development without url",
+			result: update.CheckResult{Current: "dev", Latest: "v0.3.0", Development: true},
+			want:   "Current version dev is a development build; latest release is v0.3.0",
+		},
+	}
+	for _, tt := range checkCases {
+		t.Run("check/"+tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := UpgradeCheckSummary(tt.result); got != tt.want {
+				t.Fatalf("UpgradeCheckSummary() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	resultCases := []struct {
+		name   string
+		result update.Result
+		want   string
+	}{
+		{
+			name:   "updated with path",
+			result: update.Result{Current: "v0.2.0", Latest: "v0.3.0", Updated: true, InstallPath: "/usr/local/bin/bmark-tui"},
+			want:   "Updated bmark-tui v0.2.0 -> v0.3.0 (/usr/local/bin/bmark-tui)",
+		},
+		{
+			name:   "updated without path",
+			result: update.Result{Current: "v0.2.0", Latest: "v0.3.0", Updated: true},
+			want:   "Updated bmark-tui v0.2.0 -> v0.3.0",
+		},
+		{
+			name:   "up to date",
+			result: update.Result{Current: "v0.3.0", Latest: "v0.3.0", UpToDate: true},
+			want:   "bmark-tui v0.3.0 is up to date",
+		},
+		{
+			name:   "newer than latest",
+			result: update.Result{Current: "v0.4.0", Latest: "v0.3.0", UpToDate: true, NewerThanLatest: true},
+			want:   "bmark-tui v0.4.0 is newer than the latest release (v0.3.0)",
+		},
+		{
+			name:   "newer than latest without latest",
+			result: update.Result{Current: "v0.4.0", UpToDate: true, NewerThanLatest: true},
+			want:   "bmark-tui v0.4.0 is newer than the latest release",
+		},
+		{
+			name:   "development",
+			result: update.Result{Current: "dev", Latest: "v0.3.0", Development: true, ReleaseURL: "https://example.test/v0.3.0"},
+			want:   "Current version dev is a development build; latest release is v0.3.0\nRelease: https://example.test/v0.3.0",
+		},
+	}
+	for _, tt := range resultCases {
+		t.Run("result/"+tt.name, func(t *testing.T) {
+			t.Parallel()
+			if got := UpgradeResultSummary(tt.result); got != tt.want {
+				t.Fatalf("UpgradeResultSummary() = %q, want %q", got, tt.want)
+			}
+		})
+	}
+
+	if got, want := UpgradeCheckError(errors.New("boom")), "Failed to check for updates: boom"; got != want {
+		t.Fatalf("UpgradeCheckError() = %q, want %q", got, want)
+	}
+	if got, want := UpgradeError(errors.New("boom")), "Failed to upgrade: boom"; got != want {
+		t.Fatalf("UpgradeError() = %q, want %q", got, want)
 	}
 }
 
