@@ -13,6 +13,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
+	"github.com/fazaimron27/bmark-tui/internal/update"
 )
 
 func (m *Model) loadLinksCmd(preferAlias string, fallbackIndex int) tea.Cmd {
@@ -232,6 +233,39 @@ func startPurgeRunCmd(runCtx context.Context, deps Deps, runID uint64, dryRun bo
 			doneCh <- purgeDoneMsg{runID: runID, result: result, err: err}
 		}()
 		return waitPurgeMsg(runCtx, runID, progressCh, doneCh)()
+	}
+}
+
+func checkUpdateCmd(ctx context.Context, svc update.Service, currentVersion string, reqID uint64) tea.Cmd {
+	return func() tea.Msg {
+		result, err := svc.Check(ctx, currentVersion)
+		return upgradeCheckedMsg{reqID: reqID, result: result, err: err}
+	}
+}
+
+func waitUpgradeMsg(runID uint64, progressCh <-chan string, doneCh <-chan upgradeDoneMsg) tea.Cmd {
+	return func() tea.Msg {
+		select {
+		case line := <-progressCh:
+			return upgradeProgressMsg{runID: runID, line: line}
+		case done := <-doneCh:
+			return done
+		}
+	}
+}
+
+func startUpgradeRunCmd(runCtx context.Context, svc update.Service, currentVersion string, runID uint64, progressCh chan string, doneCh chan upgradeDoneMsg) tea.Cmd {
+	return func() tea.Msg {
+		go func() {
+			result, err := svc.Upgrade(runCtx, currentVersion, func(line string) {
+				select {
+				case progressCh <- line:
+				case <-runCtx.Done():
+				}
+			})
+			doneCh <- upgradeDoneMsg{runID: runID, result: result, err: err}
+		}()
+		return waitUpgradeMsg(runID, progressCh, doneCh)()
 	}
 }
 

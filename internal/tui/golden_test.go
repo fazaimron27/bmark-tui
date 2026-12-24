@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/fazaimron27/bmark-tui/internal/backup"
+	"github.com/fazaimron27/bmark-tui/internal/update"
 )
 
 var updateGolden = flag.Bool("update", false, "update golden view snapshots")
@@ -251,6 +252,18 @@ func TestViewGoldens(t *testing.T) {
 				svc.importResult = backup.ImportResult{Created: 1, Updated: 1, Skipped: 1}
 				cmd = press(m, "enter")
 				pressMsg(m, batchCommands(t, cmd)[0]().(importDoneMsg))
+			},
+		},
+		{
+			name: "upgrade_available_80x24", width: 80, height: 24,
+			setup: func(t *testing.T, m *Model) {
+				m.deps.Updater = &fakeUpdateService{checkResult: update.CheckResult{
+					Current: "v0.2.0", Latest: "v0.3.0", UpdateAvailable: true,
+					ReleaseURL: "https://github.com/fazaimron27/bmark-tui/releases/tag/v0.3.0",
+				}}
+				loadModel(t, m, sampleLinks(), sampleTags())
+				cmd := press(m, "u")
+				pressMsg(m, runFirst(t, cmd))
 			},
 		},
 		{

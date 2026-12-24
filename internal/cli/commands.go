@@ -17,6 +17,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/purge"
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
+	"github.com/fazaimron27/bmark-tui/internal/version"
 )
 
 type app struct {
@@ -255,6 +256,34 @@ func (a *app) rm(ctx context.Context, opts rmOptions) error {
 		_, _ = fmt.Fprintln(a.stdout, errtext.ForceDeleteWarning)
 	}
 	_, _ = fmt.Fprintln(a.stdout, errtext.RestoreHint(existing, a.goos()))
+	return nil
+}
+
+func (a *app) upgrade(ctx context.Context, opts upgradeOptions) error {
+	current := version.String()
+	if opts.check {
+		result, err := a.deps.Updater.Check(ctx, current)
+		if err != nil {
+			_, _ = fmt.Fprintln(a.stdout, errtext.UpgradeCheckError(err))
+			return err
+		}
+		_, _ = fmt.Fprintln(a.stdout, errtext.UpgradeCheckSummary(result))
+		return nil
+	}
+
+	result, err := a.deps.Updater.Upgrade(ctx, current, func(line string) {
+		if strings.TrimSpace(line) != "" {
+			_, _ = fmt.Fprintln(a.stdout, line)
+		}
+	})
+	if err != nil {
+		_, _ = fmt.Fprintln(a.stdout, errtext.UpgradeError(err))
+		return err
+	}
+	_, _ = fmt.Fprintln(a.stdout, errtext.UpgradeResultSummary(result))
+	if result.Updated && result.RestartRequired {
+		_, _ = fmt.Fprintln(a.stdout, errtext.UpgradeRestartHint)
+	}
 	return nil
 }
 

@@ -17,6 +17,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/purge"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 	"github.com/fazaimron27/bmark-tui/internal/tui"
+	"github.com/fazaimron27/bmark-tui/internal/update"
 	"github.com/fazaimron27/bmark-tui/internal/version"
 )
 
@@ -32,6 +33,7 @@ type Deps struct {
 	IsTTY       func() bool
 	SyncRunner  sync.Runner
 	PurgeRunner purge.Runner
+	Updater     update.Service
 	RunTUI      func(ctx context.Context, cfg config.Config) error
 	GOOS        string
 }
@@ -48,6 +50,7 @@ func DefaultDeps(cfg config.Config) Deps {
 		IsTTY:       platform.IsTTY,
 		SyncRunner:  sync.DefaultRunner{},
 		PurgeRunner: purge.DefaultRunner{},
+		Updater:     update.NewClient(),
 		RunTUI: func(ctx context.Context, cfg config.Config) error {
 			return tui.RunDefault(ctx, cfg, platform.DefaultOpener{}, platform.DefaultClipboard{})
 		},
@@ -79,6 +82,9 @@ func (d Deps) withDefaults() Deps {
 	}
 	if d.PurgeRunner == nil {
 		d.PurgeRunner = purge.DefaultRunner{}
+	}
+	if d.Updater == nil {
+		d.Updater = update.NewClient()
 	}
 	if d.RunTUI == nil {
 		opener, clipboard := d.Opener, d.Clipboard
@@ -274,6 +280,12 @@ func (a *app) run(ctx context.Context, args []string) error {
 			return err
 		}
 		return a.purge(ctx, opts)
+	case "upgrade":
+		opts, err := parseUpgrade(commandArgs, a.stdout)
+		if err != nil {
+			return err
+		}
+		return a.upgrade(ctx, opts)
 	case "completion":
 		if err := parseCompletion(commandArgs, a.stdout); err != nil {
 			return err

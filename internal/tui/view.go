@@ -343,6 +343,8 @@ func (m *Model) bodyLines(width, height int) []string {
 		return m.exportBodyLines(width, height)
 	case overlayImport:
 		return m.importBodyLines(width, height)
+	case overlayUpgrade:
+		return m.upgradeBodyLines(width, height)
 	default:
 		if m.screen == screenDetail {
 			return m.detailBody(width)

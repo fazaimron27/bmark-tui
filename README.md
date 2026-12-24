@@ -22,6 +22,7 @@ version without sharing files or settings by accident.
 - Back up, export, and import your bookmarks as JSON
 - Sync with Turso, with optional end-to-end encryption
 - Remove bookmarks softly (so deletions sync to other devices) or permanently
+- Check for updates and upgrade `bmark-tui` from the command line or terminal UI
 
 ## Install
 
@@ -78,6 +79,32 @@ go install github.com/fazaimron27/bmark-tui/cmd/bmark-tui@latest
 
 Package manager installs (Homebrew, Scoop, etc.) are not provided at this
 time.
+
+### Upgrade an installed binary
+
+If you installed a release binary, you can check for a newer release and
+replace the binary in place:
+
+```bash
+bmark-tui upgrade --check
+bmark-tui upgrade
+```
+
+`bmark-tui upgrade` downloads the archive for your platform, verifies its
+SHA-256 checksum against the release's `checksums.txt`, and only then replaces
+the running executable. If `bmark-tui` is installed in a read-only location or
+managed by a package manager, the upgrade fails with a clear error instead of
+trying to use `sudo`; update through your package manager or reinstall manually.
+
+You can also upgrade from the terminal UI: press `u` to check, then `enter` (or
+`y`) to confirm. Development builds (`dev`) are not upgraded automatically,
+because they cannot be safely compared with release versions. After a
+successful in-app upgrade, restart `bmark-tui` to use the new binary. If you
+installed with `go install`, `bmark-tui upgrade` can replace the installed
+binary, but the next `go install` will overwrite it again.
+
+GitHub's release API is rate-limited for unauthenticated requests; if you hit
+that limit, try again later or download the release manually.
 
 ## Quick start
 
@@ -169,6 +196,8 @@ bmark-tui export bookmarks.json
 bmark-tui import bookmarks.json --mode upsert --dry-run
 bmark-tui sync --dry-run
 bmark-tui purge --dry-run
+bmark-tui upgrade --check
+bmark-tui upgrade
 bmark-tui completion fish
 ```
 
@@ -190,6 +219,7 @@ Short aliases are shown in parentheses.
 | `backup` (`bk`) | `bmark-tui backup [--dir <directory>]` — save a timestamped JSON backup in `<directory>` (default: `backups`). Short flag: `-d`. |
 | `sync` (`sy`) | `bmark-tui sync [--dry-run]` — sync with Turso. `--dry-run` shows the result without changing local or remote data. Short flag: `-n`. |
 | `purge` (`pu`) | `bmark-tui purge [--dry-run]` — permanently remove bookmarks that were soft-deleted. If Turso is configured, both the remote and local copies are cleaned up; otherwise only the local database is cleaned up. Short flag: `-n`. |
+| `upgrade` | `bmark-tui upgrade [--check]` — check for a newer release and, unless `--check` is passed, download it, verify the release checksum, and replace the running binary. |
 | `tui` | `bmark-tui tui` — open the terminal UI. |
 | `help` | `bmark-tui help` — show help. |
 | `completion` (`c`) | `bmark-tui completion fish` — print a fish shell completion script. |
@@ -287,6 +317,7 @@ Press `?` in the UI to see the same key list.
 | Bookmark list | `r` | Refresh the list |
 | Bookmark list | `S`, `P` | Open sync or purge |
 | Bookmark list | `b`, `x`, `i` | Open backup, export, or import |
+| Bookmark list or details | `u` | Check for updates and upgrade `bmark-tui` |
 | List or details | `o`, `O` | Open in your browser normally or in private mode |
 | List or details | `y` | Copy the URL to your clipboard |
 | Details | `j` / `k` / arrow keys | Move to the next or previous bookmark |
@@ -297,6 +328,7 @@ Press `?` in the UI to see the same key list.
 | Delete confirmation | `enter` or `y`, `f`, `n` / `esc` / `q` | Confirm, switch to permanent delete, or cancel |
 | Views picker / help | `j` / `k`, `page up` / `page down`, `enter`, `esc` | Move, select, or close |
 | Sync / purge | `d`, `enter` (or `y` for purge), `esc` | Toggle preview mode, run, or cancel |
+| Upgrade | `enter` or `y`, `esc` | Confirm the update or close/cancel |
 | Import wizard | `m`, `enter`, `esc` | Switch skip/upsert mode, preview/confirm, or cancel |
 
 ### What each screen does
@@ -323,6 +355,10 @@ Press `?` in the UI to see the same key list.
   Export overwrites an existing file, just like the command line.
 - **Import wizard:** choose a file, preview what would change, switch between
   skip and upsert, then confirm. Cancelling before confirmation writes nothing.
+- **Upgrade:** checks the latest published release, shows the current and
+  latest versions, and asks for confirmation before downloading, verifying the
+  checksum, and replacing the binary. After an in-app upgrade, restart
+  `bmark-tui` to run the new version.
 - **Help:** press `?` for the full key list.
 
 The UI search box uses the same matching rules as `bmark-tui list --search`,
@@ -530,6 +566,17 @@ terminal window.
 **The database is busy or locked**  
 Wait for any running sync, purge, or slow operation to finish. Never run the
 Elixir and Go versions as writers on the same database file at the same time.
+
+**Upgrade fails with permission denied**
+
+`bmark-tui` will not use `sudo` to replace itself. If the binary is in a
+system-owned or package-managed location, update it through your package
+manager or reinstall the release manually somewhere writable.
+
+**Upgrade check says the GitHub API rate limit was exceeded**
+
+GitHub limits unauthenticated release API requests. Try again later, or
+download the release archive manually from the GitHub Releases page.
 
 **macOS says the app cannot be opened**  
 Downloaded binaries are not signed. Try:

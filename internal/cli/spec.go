@@ -43,7 +43,7 @@ type CommandSpec struct {
 }
 
 // Commands is the ordered command surface. It mirrors Bmark.CLI.Spec with the
-// Go-only tui command appended.
+// Go-only upgrade and tui commands appended.
 var Commands = []CommandSpec{
 	{
 		Name:     "add",
@@ -177,6 +177,15 @@ var Commands = []CommandSpec{
 		Complete: "none",
 		Flags: []FlagSpec{
 			{Key: "dry_run", Long: "dry-run", Short: "n", Type: FlagBoolean, Desc: "Preview only, do not write"},
+		},
+	},
+	{
+		Name:     "upgrade",
+		Desc:     "Check for updates and upgrade bmark-tui",
+		Usage:    []string{"upgrade [--check]"},
+		Complete: "none",
+		Flags: []FlagSpec{
+			{Key: "check", Long: "check", Type: FlagBoolean, Desc: "Check for updates without installing"},
 		},
 	},
 	{

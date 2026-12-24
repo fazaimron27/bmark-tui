@@ -586,6 +586,24 @@ func parseCompletion(args []string, out io.Writer) error {
 	return errInvalidCommand
 }
 
+type upgradeOptions struct {
+	check bool
+}
+
+func parseUpgrade(args []string, out io.Writer) (upgradeOptions, error) {
+	opts := parseOptions("upgrade", args)
+	if opts.invalid {
+		_, _ = fmt.Fprintln(out, "Invalid upgrade options")
+		writeHelp(out)
+		return upgradeOptions{}, errInvalidCommand
+	}
+	if len(opts.positional) != 0 {
+		_, _ = fmt.Fprintln(out, "Usage: bmark-tui upgrade [--check]")
+		return upgradeOptions{}, errInvalidCommand
+	}
+	return upgradeOptions{check: opts.boolValue("check")}, nil
+}
+
 func parseTui(args []string, out io.Writer) error {
 	opts := parseOptions("tui", args)
 	if opts.invalid {

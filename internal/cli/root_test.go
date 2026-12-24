@@ -16,6 +16,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/purge"
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
+	"github.com/fazaimron27/bmark-tui/internal/update"
 	"github.com/fazaimron27/bmark-tui/internal/version"
 	testhelpers "github.com/fazaimron27/bmark-tui/test/helpers"
 )
@@ -38,6 +39,7 @@ type cliHarness struct {
 	clipboard      *testhelpers.FakeClipboard
 	syncRunner     sync.Runner
 	purgeRunner    purge.Runner
+	updater        update.Service
 	isTTY          bool
 	tuiCalls       int
 	runTUI         func(context.Context, config.Config) error
@@ -78,6 +80,10 @@ func (h *cliHarness) runWithStdin(stdin string, args ...string) runResult {
 		h.configOverride(&cfg)
 	}
 
+	updater := h.updater
+	if updater == nil {
+		updater = &fakeUpdateService{checkResult: update.CheckResult{Current: "v0.2.0", Latest: "v0.2.0", UpToDate: true}}
+	}
 	deps := Deps{
 		Config:      cfg,
 		Stdin:       strings.NewReader(stdin),
@@ -88,6 +94,7 @@ func (h *cliHarness) runWithStdin(stdin string, args ...string) runResult {
 		IsTTY:       func() bool { return h.isTTY },
 		SyncRunner:  h.syncRunner,
 		PurgeRunner: h.purgeRunner,
+		Updater:     updater,
 		RunTUI: func(ctx context.Context, cfg config.Config) error {
 			h.tuiCalls++
 			if h.runTUI != nil {

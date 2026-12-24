@@ -9,6 +9,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
+	"github.com/fazaimron27/bmark-tui/internal/update"
 )
 
 // Async messages all carry a request/run ID so late results from superseded
@@ -108,6 +109,23 @@ type exportDoneMsg struct {
 	path  string
 	kind  exportKind
 	err   error
+}
+
+type upgradeCheckedMsg struct {
+	reqID  uint64
+	result update.CheckResult
+	err    error
+}
+
+type upgradeProgressMsg struct {
+	runID uint64
+	line  string
+}
+
+type upgradeDoneMsg struct {
+	runID  uint64
+	result update.Result
+	err    error
 }
 
 type toastExpiredMsg struct {

@@ -15,6 +15,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/purge"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
+	"github.com/fazaimron27/bmark-tui/internal/update"
 )
 
 // CopySuccess is the confirmation shown after a successful clipboard copy.
@@ -214,6 +215,60 @@ func OperationError(operation string, err error) string {
 		return fmt.Sprintf("Failed to %s: %v", operation, err)
 	}
 }
+
+// UpgradeCheckSummary formats the result of checking for updates.
+func UpgradeCheckSummary(result update.CheckResult) string {
+	switch {
+	case result.Development:
+		message := fmt.Sprintf("Current version %s is a development build; latest release is %s", result.Current, result.Latest)
+		if result.ReleaseURL != "" {
+			message += "\nRelease: " + result.ReleaseURL
+		}
+		return message
+	case result.UpdateAvailable:
+		message := fmt.Sprintf("Update available: %s -> %s", result.Current, result.Latest)
+		if result.ReleaseURL != "" {
+			message += "\nRelease: " + result.ReleaseURL
+		}
+		return message
+	default:
+		return fmt.Sprintf("bmark-tui %s is up to date", result.Current)
+	}
+}
+
+// UpgradeResultSummary formats the result of an upgrade attempt.
+func UpgradeResultSummary(result update.Result) string {
+	switch {
+	case result.Development:
+		message := fmt.Sprintf("Current version %s is a development build; latest release is %s", result.Current, result.Latest)
+		if result.ReleaseURL != "" {
+			message += "\nRelease: " + result.ReleaseURL
+		}
+		return message
+	case result.Updated:
+		message := fmt.Sprintf("Updated bmark-tui %s -> %s", result.Current, result.Latest)
+		if result.InstallPath != "" {
+			message += " (" + result.InstallPath + ")"
+		}
+		return message
+	default:
+		return fmt.Sprintf("bmark-tui %s is up to date", result.Current)
+	}
+}
+
+// UpgradeCheckError formats a failed update check.
+func UpgradeCheckError(err error) string {
+	return fmt.Sprintf("Failed to check for updates: %v", err)
+}
+
+// UpgradeError formats a failed upgrade.
+func UpgradeError(err error) string {
+	return fmt.Sprintf("Failed to upgrade: %v", err)
+}
+
+// UpgradeRestartHint is shown after a successful install when the process
+// must be restarted to run the new binary.
+const UpgradeRestartHint = "Restart bmark-tui to use the new version."
 
 // Lines trims trailing newlines from a message and splits it into display
 // lines, preserving internal blank lines (used by TUI modal/status rendering).

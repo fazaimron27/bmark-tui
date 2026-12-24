@@ -1,0 +1,24 @@
+bmark-tui dev · Upgrade                                    4 links · sort: alias
+────────────────────────────────────────────────────────────────────────────────
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+   ╭─ Upgrade ──────────────────────────────────────────────────────────────╮   
+   │                                                                        │   
+   │ Current: v0.2.0                                                        │   
+   │ Latest:  v0.3.0                                                        │   
+   │ Release: https://github.com/fazaimron27/bmark-tui/releases/tag/v0.3.0  │   
+   │                                                                        │   
+   │ The release checksum is verified before replacing the binary.          │   
+   │ Press enter/y to update, esc to cancel                                 │   
+   │                                                                        │   
+   ╰────────────────────────────────────────────────────────────────────────╯   
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+enter run · esc cancel/close · ? all keys                                       

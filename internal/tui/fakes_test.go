@@ -15,6 +15,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/model"
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
+	"github.com/fazaimron27/bmark-tui/internal/update"
 	testhelpers "github.com/fazaimron27/bmark-tui/test/helpers"
 )
 
@@ -356,6 +357,68 @@ func (f *fakeStore) setError(field string, err error) {
 	}
 }
 
+type fakeUpdateService struct {
+	mu sync.Mutex
+
+	checkResult update.CheckResult
+	checkErr    error
+
+	upgradeResult update.Result
+	upgradeErr    error
+	progress      []string
+	onUpgrade     func(ctx context.Context, onProgress func(string)) (update.Result, error)
+
+	checkCalls   int
+	upgradeCalls int
+	lastCurrent  string
+	checkCtx     context.Context
+	upgradeCtx   context.Context
+}
+
+func (f *fakeUpdateService) Check(ctx context.Context, currentVersion string) (update.CheckResult, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.checkCalls++
+	f.lastCurrent = currentVersion
+	f.checkCtx = ctx
+	return f.checkResult, f.checkErr
+}
+
+func (f *fakeUpdateService) Upgrade(ctx context.Context, currentVersion string, onProgress func(string)) (update.Result, error) {
+	f.mu.Lock()
+	f.upgradeCalls++
+	f.lastCurrent = currentVersion
+	f.upgradeCtx = ctx
+	onUpgrade := f.onUpgrade
+	progress := append([]string(nil), f.progress...)
+	result := f.upgradeResult
+	err := f.upgradeErr
+	f.mu.Unlock()
+
+	if onUpgrade != nil {
+		return onUpgrade(ctx, onProgress)
+	}
+	for _, line := range progress {
+		if onProgress != nil {
+			onProgress(line)
+		}
+	}
+	return result, err
+}
+
+func (f *fakeUpdateService) setUpgradeResult(result update.Result, err error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.upgradeResult = result
+	f.upgradeErr = err
+}
+
+func (f *fakeUpdateService) calls() (checkCalls, upgradeCalls int) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.checkCalls, f.upgradeCalls
+}
+
 type backupImportCall struct {
 	path string
 	opts backup.ImportOptions
@@ -423,6 +486,9 @@ func newTestModel(t *testing.T, deps Deps) *Model {
 	}
 	if deps.Clipboard == nil {
 		deps.Clipboard = &testhelpers.FakeClipboard{}
+	}
+	if deps.Updater == nil {
+		deps.Updater = &fakeUpdateService{checkResult: update.CheckResult{Current: "v0.2.0", Latest: "v0.2.0", UpToDate: true}}
 	}
 	if deps.ResolveTurso == nil {
 		deps.ResolveTurso = func() (turso.Config, error) { return turso.Config{}, errs.ErrNotConfigured }

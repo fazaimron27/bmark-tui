@@ -353,7 +353,7 @@ func (m *Model) helpContextGroup() string {
 		return groupForms
 	case overlayConfirmDelete, overlayTagPicker:
 		return groupModals
-	case overlaySync, overlayPurge:
+	case overlaySync, overlayPurge, overlayUpgrade:
 		return groupSync
 	case overlayImport:
 		return groupImport

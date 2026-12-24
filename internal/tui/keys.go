@@ -49,6 +49,7 @@ const (
 	actionBackup        = "list.backup"
 	actionExport        = "list.export"
 	actionImport        = "list.import"
+	actionUpgrade       = "list.upgrade"
 	actionFormNext      = "form.next"
 	actionFormPrev      = "form.prev"
 	actionFormSubmit    = "form.submit"
@@ -111,6 +112,7 @@ var keyBindings = []keyBinding{
 	{Action: actionBackup, Keys: []string{"b"}, Help: "Backup modal", Group: groupList},
 	{Action: actionExport, Keys: []string{"x"}, Help: "Export modal", Group: groupList},
 	{Action: actionImport, Keys: []string{"i"}, Help: "Import wizard", Group: groupList},
+	{Action: actionUpgrade, Keys: []string{"u"}, Help: "Check for updates and upgrade bmark-tui", Group: groupList},
 
 	{Action: actionUp, Keys: []string{"k", "up"}, Help: "Previous bookmark", Group: groupDetail, FooterLabel: "prev"},
 	{Action: actionDown, Keys: []string{"j", "down"}, Help: "Next bookmark", Group: groupDetail, FooterLabel: "next"},
@@ -138,7 +140,7 @@ var keyBindings = []keyBinding{
 	{Action: actionHelp, Keys: []string{"?"}, Help: "Close help overlay", Group: groupModals},
 
 	{Action: actionDryRun, Keys: []string{"d"}, Help: "Toggle dry-run before running", Group: groupSync, FooterLabel: "dry-run"},
-	{Action: actionRun, Keys: []string{"enter"}, Help: "Run sync/purge (purge requires explicit confirmation)", Group: groupSync, FooterLabel: "run"},
+	{Action: actionRun, Keys: []string{"enter"}, Help: "Run sync/purge/upgrade (purge requires explicit confirmation)", Group: groupSync, FooterLabel: "run"},
 	{Action: actionCancelClose, Keys: []string{"esc"}, Help: "Cancel running operation or close when done", Group: groupSync, FooterLabel: "cancel/close"},
 
 	{Action: actionImportMode, Keys: []string{"m"}, Help: "Toggle import mode skip/upsert (reloads preview)", Group: groupImport, FooterLabel: "mode"},

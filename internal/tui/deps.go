@@ -18,6 +18,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
+	"github.com/fazaimron27/bmark-tui/internal/update"
 	"github.com/fazaimron27/bmark-tui/internal/version"
 )
 
@@ -52,6 +53,7 @@ type Deps struct {
 	Clipboard        platform.Clipboard
 	RunSync          func(ctx context.Context, opts sync.Options) (sync.Result, error)
 	RunPurge         func(ctx context.Context, opts purge.Options) (purge.Result, error)
+	Updater          update.Service
 	ResolveTurso     func() (turso.Config, error)
 	Now              func() time.Time
 	IsTTY            func() bool
@@ -96,6 +98,9 @@ func (d Deps) withDefaults() Deps {
 		d.RunPurge = func(context.Context, purge.Options) (purge.Result, error) {
 			return purge.Result{}, errors.New("purge runner is not configured")
 		}
+	}
+	if d.Updater == nil {
+		d.Updater = update.NewClient()
 	}
 	if d.Opener == nil {
 		d.Opener = platform.DefaultOpener{}
@@ -207,6 +212,7 @@ func NewDefaultDeps(cfg config.Config, opener platform.Opener, clipboard platfor
 		ResolveTurso: func() (turso.Config, error) {
 			return turso.Resolve(cfg)
 		},
+		Updater: update.NewClient(),
 		RunSync: func(ctx context.Context, opts sync.Options) (sync.Result, error) {
 			// sync.Run closes the store it opens, so it gets a dedicated
 			// connection rather than the TUI's long-lived store.

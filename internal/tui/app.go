@@ -34,6 +34,7 @@ const (
 	overlayBackup
 	overlayExport
 	overlayImport
+	overlayUpgrade
 )
 
 // Model is the Bubble Tea application model.
@@ -78,15 +79,16 @@ type Model struct {
 
 	spinner spinner.Model
 
-	form        *formState
-	confirm     *confirmState
-	filterInput *filterInputState
-	tagPicker   *tagPickerState
-	syncModal   *syncModalState
-	purgeModal  *purgeModalState
-	backupModal *backupModalState
-	exportModal *exportModalState
-	importModal *importModalState
+	form         *formState
+	confirm      *confirmState
+	filterInput  *filterInputState
+	tagPicker    *tagPickerState
+	syncModal    *syncModalState
+	purgeModal   *purgeModalState
+	backupModal  *backupModalState
+	exportModal  *exportModalState
+	importModal  *importModalState
+	upgradeModal *upgradeModalState
 
 	opening   bool
 	openReqID uint64
@@ -198,6 +200,12 @@ func (m *Model) update(msg tea.Msg) tea.Cmd {
 	case tombstonesLoadedMsg:
 		m.handleTombstonesLoaded(msg)
 		return nil
+	case upgradeCheckedMsg:
+		return m.handleUpgradeChecked(msg)
+	case upgradeProgressMsg:
+		return m.handleUpgradeProgress(msg)
+	case upgradeDoneMsg:
+		return m.handleUpgradeDone(msg)
 	}
 
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
@@ -233,6 +241,8 @@ func (m *Model) routePaste(msg tea.Msg) tea.Cmd {
 		return m.updateExportModal(msg)
 	case overlayImport:
 		return m.updateImportModal(msg)
+	case overlayUpgrade:
+		return m.updateUpgradeModal(msg)
 	default:
 		return nil
 	}
@@ -260,6 +270,8 @@ func (m *Model) routeKey(msg tea.KeyPressMsg) tea.Cmd {
 		return m.updateExportModal(msg)
 	case overlayImport:
 		return m.updateImportModal(msg)
+	case overlayUpgrade:
+		return m.updateUpgradeModal(msg)
 	default:
 		return m.updateMain(msg)
 	}
@@ -385,6 +397,8 @@ func (m *Model) updateList(msg tea.KeyPressMsg) tea.Cmd {
 	case matchAction(msg, actionImport):
 		m.openImportModal()
 		return nil
+	case matchAction(msg, actionUpgrade):
+		return m.openUpgradeModal()
 	default:
 		return nil
 	}
@@ -420,6 +434,8 @@ func (m *Model) updateDetail(msg tea.KeyPressMsg) tea.Cmd {
 	case matchAction(msg, actionDelete):
 		m.openDeleteConfirm()
 		return nil
+	case matchAction(msg, actionUpgrade):
+		return m.openUpgradeModal()
 	default:
 		return nil
 	}
@@ -667,7 +683,8 @@ func (m *Model) anyLoading() bool {
 		(m.purgeModal != nil && m.purgeModal.running) ||
 		(m.backupModal != nil && m.backupModal.running) ||
 		(m.exportModal != nil && m.exportModal.running) ||
-		(m.importModal != nil && m.importModal.busy)
+		(m.importModal != nil && m.importModal.busy) ||
+		(m.upgradeModal != nil && (m.upgradeModal.checking || m.upgradeModal.running))
 }
 
 func (m *Model) resizeViewports() {
@@ -743,6 +760,8 @@ func (m *Model) viewName() string {
 		return "Export"
 	case overlayImport:
 		return "Import"
+	case overlayUpgrade:
+		return "Upgrade"
 	default:
 		if m.screen == screenDetail {
 			return "Detail"
@@ -777,6 +796,14 @@ func (m *Model) footerActions() []string {
 		return []string{actionTransferRun, actionTransferClose}
 	case overlayImport:
 		return []string{actionImportMode, actionImportConfirm, actionBack}
+	case overlayUpgrade:
+		if m.upgradeModal != nil && (m.upgradeModal.checking || m.upgradeModal.running) {
+			return []string{actionCancelClose}
+		}
+		if m.upgradeModal != nil && m.upgradeModal.canUpgrade() {
+			return []string{actionRun, actionCancelClose}
+		}
+		return []string{actionCancelClose}
 	default:
 		if m.screen == screenDetail {
 			return []string{actionQuit, actionDetailBack, actionOpen, actionCopy, actionEdit, actionDelete}

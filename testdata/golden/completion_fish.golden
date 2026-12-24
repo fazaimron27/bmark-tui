@@ -27,7 +27,7 @@ function __fish_bmark_tui_direct_needs_subcommand
         return 0
     end
 
-    set -l commands add edit get open rm list tags export import backup sync purge help completion tui a e g o r del delete ls tg ex im bk sy pu c
+    set -l commands add edit get open rm list tags export import backup sync purge upgrade help completion tui a e g o r del delete ls tg ex im bk sy pu c
 
     if contains -- "$words[2]" $commands
         return 1
@@ -61,6 +61,7 @@ complete -c bmark-tui -n '__fish_bmark_tui_direct_needs_subcommand' -a 'import' 
 complete -c bmark-tui -n '__fish_bmark_tui_direct_needs_subcommand' -a 'backup' -d 'Create timestamped backup'
 complete -c bmark-tui -n '__fish_bmark_tui_direct_needs_subcommand' -a 'sync' -d 'Sync bookmarks with Turso cloud'
 complete -c bmark-tui -n '__fish_bmark_tui_direct_needs_subcommand' -a 'purge' -d 'Delete tombstones forever (local + remote)'
+complete -c bmark-tui -n '__fish_bmark_tui_direct_needs_subcommand' -a 'upgrade' -d 'Check for updates and upgrade bmark-tui'
 complete -c bmark-tui -n '__fish_bmark_tui_direct_needs_subcommand' -a 'help' -d 'Show help'
 complete -c bmark-tui -n '__fish_bmark_tui_direct_needs_subcommand' -a 'completion' -d 'Generate shell completion script'
 complete -c bmark-tui -n '__fish_bmark_tui_direct_needs_subcommand' -a 'tui' -d 'Launch interactive terminal UI'
@@ -112,6 +113,8 @@ complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand backup bk' -l di
 complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand sync sy' -l dry-run -s n -d 'Preview only, do not write'
 
 complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand purge pu' -l dry-run -s n -d 'Preview only, do not write'
+
+complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand upgrade' -l check -d 'Check for updates without installing'
 
 complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand edit e get g open o rm r del delete' -f
 complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand edit e get g open o rm r del delete' -a '(__fish_bmark_tui_aliases)' -d 'Saved alias'

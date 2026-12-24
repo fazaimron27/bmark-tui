@@ -2,6 +2,19 @@
 
 All notable changes to `bmark-tui` are documented here.
 
+## [Unreleased]
+
+### Added
+
+- `bmark-tui upgrade [--check]` and a TUI upgrade modal (`u` on the bookmark
+  list or details) that checks the latest published GitHub release, compares
+  semantic versions without downgrading, and on explicit confirmation
+  downloads the platform archive, verifies its SHA-256 digest against
+  `checksums.txt`, and atomically replaces the running binary. Read-only or
+  package-managed installs fail with a clear message, and development builds
+  are reported but not auto-upgraded. No storage, sync, encryption, or JSON
+  format changes.
+
 ## [v0.2.0] — 2026-12-24
 
 ### Added

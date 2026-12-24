@@ -14,6 +14,7 @@ Usage:
   bmark-tui backup [--dir <directory>]
   bmark-tui sync [--dry-run]
   bmark-tui purge [--dry-run]
+  bmark-tui upgrade [--check]
   bmark-tui help
   bmark-tui completion fish
   bmark-tui tui
