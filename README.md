@@ -1,46 +1,38 @@
-# bmark-tui
+# bmark
 
-`bmark` is a local bookmark and shortlink manager with an interactive terminal
-UI (TUI). It is a Go port of [bmark](https://github.com/fazaimron27/bmark) that
-preserves the existing CLI behavior, SQLite schema/migrations, JSON formats,
-Turso sync protocol, and client-side encryption format, so existing databases
-and encrypted remotes remain compatible.
+`bmark` is a bookmark manager for your terminal. Save links under short names,
+tag and search them, open them in your browser, and optionally keep them in
+sync across machines with Turso.
 
-Built with [Bubble Tea v2](https://github.com/charmbracelet/bubbletea),
-[Bubbles v2](https://github.com/charmbracelet/bubbles), and
-[Lip Gloss v2](https://github.com/charmbracelet/lipgloss).
+You can use it as a regular command-line tool or launch a full-screen terminal
+interface by running `bmark` with no arguments.
 
-## Features
+If you already use the Elixir version of `bmark`, this version is a drop-in
+replacement: it uses the same database file, backup files, sync service, and
+encryption format.
 
-- Local SQLite storage with Ecto-compatible schema and migrations
-- Full CLI: add, edit, get, open (normal/incognito/search), rm (soft/force),
-  list (filter/search/sort/top/json), tags, export, import, backup, sync,
-  purge, completion, tui
-- Interactive TUI: browse, search, filter, sort, detail view, add/edit/delete,
-  open/copy, sync/purge with streaming progress and cancellation, backup/export,
-  and an import preview/confirm wizard
-- Turso remote sync with dry-run, deterministic LWW merge plan, and optional
-  AES-256-GCM field encryption (`bm1:` envelope, Argon2id-derived key)
-- Single static binary (`CGO_ENABLED=0`); no Mix/Elixir runtime required
-- Cross-platform release archives for Linux, macOS, and Windows on amd64/arm64
+## What you can do
 
-## Installation
+- Save links with short aliases and tags
+- Search, filter, and sort your bookmarks
+- Open links in your normal or private browser window
+- Copy URLs to the clipboard
+- Manage everything from a keyboard-driven terminal UI
+- Back up, export, and import your bookmarks as JSON
+- Sync with Turso, with optional end-to-end encryption
+- Remove bookmarks softly (so deletions sync to other devices) or permanently
 
-### Prebuilt binaries (GitHub Releases)
+## Install
 
-Download the archive matching your OS/architecture from the repository's
-GitHub Releases page:
+### Download a release
 
-- `bmark_<version>_Linux_x86_64.tar.gz` / `bmark_<version>_Linux_arm64.tar.gz`
-- `bmark_<version>_Darwin_x86_64.tar.gz` / `bmark_<version>_Darwin_arm64.tar.gz`
-- `bmark_<version>_Windows_x86_64.zip` / `bmark_<version>_Windows_arm64.zip`
-- `checksums.txt`
+Download the archive for your system from the GitHub Releases page:
 
-Extract the archive and place `bmark` (or `bmark.exe` on Windows) on your
-`PATH`. Archives also contain `README.md`, `LICENSE`, `CHANGELOG.md`,
-`MIGRATION.md`, `SECURITY.md`, and `.env.example`.
+- Linux: `bmark_<version>_Linux_x86_64.tar.gz` or `..._Linux_arm64.tar.gz`
+- macOS: `bmark_<version>_Darwin_x86_64.tar.gz` or `..._Darwin_arm64.tar.gz`
+- Windows: `bmark_<version>_Windows_x86_64.zip` or `..._Windows_arm64.zip`
 
-Verify the download against `checksums.txt` before running it:
+Each release also includes `checksums.txt` so you can verify your download.
 
 ```bash
 # Linux
@@ -50,103 +42,120 @@ sha256sum -c checksums.txt --ignore-missing
 shasum -a 256 -c checksums.txt --ignore-missing
 ```
 
+On Windows, compare the output of this command with the matching line in
+`checksums.txt`:
+
 ```powershell
-# Windows PowerShell: compare the printed hash with checksums.txt
 Get-FileHash .\bmark_<version>_Windows_x86_64.zip -Algorithm SHA256
 ```
 
-The release binaries are unsigned. On macOS, Gatekeeper may require
-`xattr -d com.apple.quarantine ./bmark` after downloading; signing/notarization
-is a future option, so do not assume downloaded artifacts are signed.
+Extract the archive, then put `bmark` (or `bmark.exe` on Windows) somewhere on
+your `PATH`.
 
-### Build from source / `go install`
-
-Requires Go 1.26+.
+The release binaries are not code-signed. On macOS, Gatekeeper may block the
+first run. You can allow it with:
 
 ```bash
-make build          # builds static bin/bmark (CGO_ENABLED=0)
-./bin/bmark --version
-./bin/bmark help
+xattr -d com.apple.quarantine ./bmark
+```
 
-# or directly
-go build -trimpath -o bin/bmark ./cmd/bmark
+### Build from source
+
+You need Go 1.26 or newer.
+
+```bash
+make build
+./bin/bmark --version
+```
+
+This produces a single static binary at `bin/bmark`. You can also install it
+with:
+
+```bash
 go install github.com/fazaimron27/bmark-tui/cmd/bmark@latest
 ```
 
-`make build` sets `CGO_ENABLED=0` and produces a static binary (the SQLite
-driver is pure Go). Direct `go build` works too; set `CGO_ENABLED=0` for a
-static binary.
+Package manager installs (Homebrew, Scoop, etc.) are not provided at this
+time.
 
 ## Quick start
 
 ```bash
-# CLI
+# Add a bookmark
 bmark add gh https://github.com --tags work,dev
+
+# Print its URL
 bmark get gh
+
+# List bookmarks tagged "work", most visited first
 bmark list --tag work --sort visits --top 10
+
+# Open it in your browser
 bmark open gh
 
-# TUI (interactive terminal required)
+# Open the terminal UI
 bmark
 ```
 
+## Where your bookmarks are stored
+
+By default, `bmark` keeps your bookmarks in:
+
+```
+~/.config/bmark/database.sqlite3
+```
+
+The folder is created automatically the first time it is needed. You can use a
+different database with the `--db` flag or the `BMARK_DB_PATH` environment
+variable.
+
 ## Configuration
 
-`.env` and `.env.local` are loaded at startup with precedence
-`.env` < `.env.local` < real process environment. See `.env.example` for all
-variables.
+`bmark` reads `.env` and `.env.local` from the current directory when it
+starts. If the same variable appears in more than one place, the later source
+wins:
 
-| Variable | Purpose |
+1. `.env`
+2. `.env.local`
+3. Variables already set in your shell
+
+See `.env.example` for an example file.
+
+| Variable | What it does |
 |---|---|
-| `BMARK_DB_PATH` | Override the SQLite database path |
-| `TURSO_DATABASE_URL` | Turso database URL (`libsql://` is normalized to `https://`) |
-| `TURSO_AUTH_TOKEN` | Turso auth token |
-| `BMARK_SYNC_KEY` | Optional passphrase for field encryption |
+| `BMARK_DB_PATH` | Use a different database file |
+| `TURSO_DATABASE_URL` | Your Turso database URL (`libsql://` is accepted and converted to `https://`) |
+| `TURSO_AUTH_TOKEN` | Your Turso access token |
+| `BMARK_SYNC_KEY` | Optional passphrase for encrypting synced bookmarks |
 
-The default database path is `~/.config/bmark/database.sqlite3` on every OS
-for drop-in compatibility. Parent directories are created automatically.
-Global flags `--db <path>` and `--version` are also supported.
+You can also pass `--db <path>` to any command, and `--version` prints the
+version of the binary you are running.
 
-## CLI reference
+## Command reference
 
-Run `bmark help` for the canonical usage text. All commands exit `0` on
-success and `1` on any error; user-facing output goes to stdout, except that
-`get --json --copy` writes the copy confirmation/error to stderr so stdout
-stays valid JSON.
+Every command exits with status `0` when it succeeds and `1` when it fails.
+Output is written to standard output, except for the clipboard message from
+`bmark get --json --copy`, which goes to standard error so the JSON output
+stays clean.
 
-Global flags: `--db <path>` (override database path), `--version` (print
-`bmark <version> (commit <short>, built <date>)`), `--help`/`-h`.
+Run `bmark help` to see the built-in summary.
 
-| Command (aliases) | Usage and flags |
-|---|---|
-| `add` (`a`) | `bmark add <short_alias> <original_url> [--tags <comma_separated_tags>]` (`--tags`/`-T`). Normalizes tags (trim/lowercase/dedupe), validates alias/URL/tags; prints `Saved <alias> -> <url>`. |
-| `edit` (`e`) | `bmark edit <short_alias> [--url <original_url>] [--tags <comma_separated_tags>] [--rename <new_alias>]` (`--url`/`-u`, `--tags`/`-T`, `--rename`/`-r`). Requires at least one flag; empty values are rejected; prints `Updated <old> -> <new> (<url>)`. |
-| `get` (`g`) | `bmark get <short_alias> [--json] [--copy]` (`--json`/`-j`, `--copy`/`-c`). Default prints the raw URL; `--copy` copies it to the clipboard; `--json` prints the link object. |
-| `open` (`o`) | `bmark open [--incognito] <short_alias>` or `bmark open [--incognito] --search <text>` (`--incognito`/`-i`, `--search`/`-s`). Opens in the platform browser (incognito when requested), increments visit count, and prints `Opened <alias> -> <url>`. Multiple `--search` matches show a numbered selection menu (`q` cancels). |
-| `rm` (`r`, `del`, `delete`) | `bmark rm [--force] <short_alias>` (`--force`/`-f`). Default is a soft delete (tombstone, syncs); `--force` hard-deletes now. Prints a platform-quoted restore hint. |
-| `list` (`ls`) | `bmark list [--prefix <alias_prefix>] [--tag <tag>] [--search <text>] [--top <count>] [--sort <field>] [--json]` (`--prefix`/`-p`, `--tag`/`-T`, `--search`/`-s`, `--top`/`-t`, `--sort`/`-S` in `alias|visits|recent|created`, `--json`/`-j`). Filters combine; LIKE wildcards are escaped. |
-| `tags` (`tg`) | `bmark tags [--json]` (`--json`/`-j`). Lists live tags with counts (count desc, tag asc). |
-| `export` (`ex`) | `bmark export <file_path>`. Writes the `format_version: 1` JSON export (overwrites existing file). |
-| `import` (`im`) | `bmark import <file_path> [--mode <skip|upsert>] [--dry-run]` (`--mode`/`-m`, `--dry-run`/`-n`). Accepts a top-level array or object with `links`; `--dry-run` prints a preview and counts without writing. |
-| `backup` (`bk`) | `bmark backup [--dir <directory>]` (`--dir`/`-d`, default `backups`). Writes `<dir>/bmark-backup-YYYYMMDD-HHMMSS.json` (UTC) with the export payload. |
-| `sync` (`sy`) | `bmark sync [--dry-run]` (`--dry-run`/`-n`). Resolves Turso config, merges via LWW plan, pushes then pulls in a transaction; dry-run is read-only. |
-| `purge` (`pu`) | `bmark purge [--dry-run]` (`--dry-run`/`-n`). Permanently deletes tombstones; configured remote is purged before local; unconfigured remote does a local-only purge. |
-| `help` | `bmark help` prints usage and exits `0`. |
-| `completion` (`c`) | `bmark completion fish` prints a fish completion script. |
-| `tui` | `bmark tui` launches the interactive TUI on a TTY. |
-
-Examples:
+### Common examples
 
 ```bash
 bmark add gh https://github.com --tags work,dev
+bmark get gh
 bmark get gh --json
+bmark list
 bmark list --tag work --sort visits --top 10
+bmark list --search github --json
 bmark open gh
-bmark open --incognito --search github
+bmark open --incognito gh
+bmark open --search github
 bmark edit gh --url https://github.com/fazaimron27/bmark --tags dev --rename gh-bmark
-bmark rm gh            # soft delete (tombstone, syncs)
-bmark rm --force gh    # hard delete now
-bmark tags --json
+bmark rm gh
+bmark rm --force gh
+bmark tags
 bmark backup --dir backups
 bmark export bookmarks.json
 bmark import bookmarks.json --mode upsert --dry-run
@@ -155,138 +164,62 @@ bmark purge --dry-run
 bmark completion fish
 ```
 
-### JSON output formats
+### Commands
 
-- Link JSON (`get --json`, `list --json`): fields in order `short_alias`,
-  `original_url`, `tags` (array of normalized tags), `visit_count`,
-  `inserted_at`, `updated_at`; timestamps are naive UTC
-  `YYYY-MM-DDTHH:MM:SS` (no `Z`); pretty-printed with 2-space indent and a
-  trailing newline.
-- Tags JSON (`tags --json`): array of `{"tag": "...", "count": N}` objects.
-- Export/backup JSON: `format_version: 1`, UTC `exported_at` ISO-8601 with
-  `Z`, and `links` whose `tags` field is a comma-separated string (not an
-  array), stable key order, and a trailing newline.
-- HTML characters (`&`, `<`, `>`) in URLs are not escaped, matching Jason.
+Short aliases are shown in parentheses.
 
-### Shell completion (fish)
+| Command | What it does |
+|---|---|
+| `add` (`a`) | `bmark add <short_alias> <original_url> [--tags <tags>]` — save a new bookmark. Tags are comma-separated; they are trimmed, lowercased, and deduplicated. Use `-T` as the short flag for `--tags`. |
+| `edit` (`e`) | `bmark edit <short_alias> [--url <url>] [--tags <tags>] [--rename <new_alias>]` — change a bookmark. At least one flag is required. Short flags: `-u`, `-T`, `-r`. |
+| `get` (`g`) | `bmark get <short_alias> [--json] [--copy]` — print the URL, print the bookmark as JSON, or copy the URL to the clipboard. Short flags: `-j`, `-c`. |
+| `open` (`o`) | `bmark open [--incognito] <short_alias>` or `bmark open [--incognito] --search <text>` — open a bookmark in your browser. With `--search`, if several bookmarks match, you choose one from a numbered list. Short flags: `-i`, `-s`. |
+| `rm` (`r`, `del`, `delete`) | `bmark rm [--force] <short_alias>` — remove a bookmark. By default it is a soft delete, which syncs to your other devices. `--force` deletes it permanently right away. Short flag: `-f`. |
+| `list` (`ls`) | `bmark list [--prefix <text>] [--tag <tag>] [--search <text>] [--top <count>] [--sort <field>] [--json]` — list bookmarks. Filters can be combined. `--sort` accepts `alias`, `visits`, `recent`, or `created`. Short flags: `-p`, `-T`, `-s`, `-t`, `-S`, `-j`. |
+| `tags` (`tg`) | `bmark tags [--json]` — list tags and how many bookmarks use each one. Short flag: `-j`. |
+| `export` (`ex`) | `bmark export <file_path>` — save all bookmarks to a JSON file. An existing file is overwritten. |
+| `import` (`im`) | `bmark import <file_path> [--mode <skip\|upsert>] [--dry-run]` — import bookmarks from JSON. `skip` leaves existing aliases alone; `upsert` updates them. `--dry-run` shows what would happen without writing anything. Short flags: `-m`, `-n`. |
+| `backup` (`bk`) | `bmark backup [--dir <directory>]` — save a timestamped JSON backup in `<directory>` (default: `backups`). Short flag: `-d`. |
+| `sync` (`sy`) | `bmark sync [--dry-run]` — sync with Turso. `--dry-run` shows the result without changing local or remote data. Short flag: `-n`. |
+| `purge` (`pu`) | `bmark purge [--dry-run]` — permanently remove bookmarks that were soft-deleted. If Turso is configured, both the remote and local copies are cleaned up; otherwise only the local database is cleaned up. Short flag: `-n`. |
+| `tui` | `bmark tui` — open the terminal UI. |
+| `help` | `bmark help` — show help. |
+| `completion` (`c`) | `bmark completion fish` — print a fish shell completion script. |
 
-`bmark completion fish` (or `bmark c fish`) prints a fish completion script.
-During the transition it includes both the legacy `mix bmark` and direct
-`bmark` command surfaces (a direct-only script is an owner decision before
-release). Install it with:
+### JSON output for scripts
 
-```fish
-bmark completion fish > ~/.config/fish/completions/bmark.fish
+`bmark get <alias> --json` prints one bookmark:
+
+```json
+{
+  "short_alias": "gh",
+  "original_url": "https://github.com",
+  "tags": [
+    "dev",
+    "git"
+  ],
+  "visit_count": 3,
+  "inserted_at": "2026-01-01T00:00:00",
+  "updated_at": "2026-01-01T00:00:00"
+}
 ```
 
-## TUI
+`bmark list --json` prints an array of the same objects. `bmark tags --json`
+prints objects like:
 
-### Launching and terminal requirements
+```json
+[
+  {
+    "tag": "elixir",
+    "count": 2
+  }
+]
+```
 
-- `bmark` with no arguments launches the TUI when both stdin and stdout are
-  TTYs. On a non-TTY it prints help and exits `1`, so scripts and pipes never
-  hang waiting for input.
-- `bmark tui` launches the TUI on a TTY. On a non-TTY it prints
-  `bmark tui requires an interactive terminal` and exits `1`.
-- Minimum terminal size is 50×10 cells; below that a centered
-  `Terminal too small (need at least 50x10)` message is shown and navigation
-  keys are ignored (resize and `ctrl+c` still work).
-- The TUI runs in the alternate screen, disables mouse handling by default so
-  terminal text selection/copy still works, and restores the terminal on quit,
-  `ctrl+c`, and program errors.
-- Set `NO_COLOR=1` to disable color and text styling (alternate-screen/cursor
-  control sequences still apply).
-
-### Keymap
-
-The keymap is defined in one table used for handling, footer hints, and the
-`?` help overlay. Press `?` anywhere outside a text input to see all keys.
-
-| Context | Key | Action |
-|---|---|---|
-| Global | `?` | Toggle help overlay |
-| Global | `ctrl+c` | Cancel in-flight work and quit |
-| Global | `q` | Quit from list/detail; close read-only modal; cancel confirm; types in inputs |
-| Global | `esc` | Back/cancel/close overlay; on list clears active filters first |
-| List | `j`/`down`, `k`/`up` | Move selection (clamped at ends) |
-| List | `g`/`home`, `G`/`end` | First / last row |
-| List | `enter` | Open detail view |
-| List/Detail | `o`, `O` | Open in browser (normal / incognito) |
-| List/Detail | `y` | Copy URL to clipboard |
-| List | `a`, `e`, `d`/`delete` | Add, edit, delete (confirm modal) |
-| List | `/` | Search input (debounced live filter) |
-| List | `p` | Prefix filter input |
-| List | `f` | Tag picker filter |
-| List | `s` | Cycle sort: `alias` -> `visits` -> `recent` -> `created` |
-| List | `c` | Clear search/prefix/tag filters |
-| List | `r` | Refresh links and tags (keeps old rows while loading) |
-| List | `S`, `P` | Sync modal, purge modal |
-| List | `b`, `x`, `i` | Backup modal, export modal, import wizard |
-| Detail | `j`/`k`/arrows | Next / previous bookmark |
-| Detail | `esc`/`backspace`/`h`/`left` | Back to list at same selection |
-| Form | `tab`/`shift+tab` | Next / previous field |
-| Form | `enter`/`ctrl+s` | Submit |
-| Form | `esc` | Cancel and discard changes |
-| Delete confirm | `enter`/`y`, `f`, `n`/`esc`/`q` | Confirm current mode, toggle force, cancel |
-| Tag picker / help | `j`/`k`, `pgup`/`pgdown`, `enter`, `esc` | Navigate/scroll, select, close |
-| Sync / Purge | `d`, `enter` (or `y` for purge), `esc` | Toggle dry-run, run, cancel/close |
-| Import wizard | `m`, `enter`, `esc` | Toggle skip/upsert (re-runs preview), preview/confirm, cancel |
-| Import preview | `j`/`k`, `pgup`/`pgdown` | Scroll preview table |
-
-### Screen behavior
-
-- **List:** async load with spinner and stale-while-revalidate refresh; empty
-  DB vs empty-filter messages; selection preserved by alias across refreshes
-  and filters; width-aware columns (`TAGS` hidden below 80 columns, `URL`/`TAGS`
-  hidden below 60; alias and visits remain). Wide/CJK/emoji text is truncated
-  by terminal cell width.
-- **Detail:** alias, full URL (wrapped), tags, visits, raw naive ISO
-  `inserted_at`/`updated_at`, and actions identical to list actions.
-- **Add/Edit form:** inline field errors plus formatted banner, focus moves to
-  the first invalid field, inputs stay intact on failure, double-submit guard.
-  Edit supports renaming and clearing tags by submitting an empty tags field.
-- **Delete confirm:** soft delete default (with shell-quoted restore hint),
-  `f` toggles force delete with a stronger warning.
-- **Sync modal:** shows remote host only (never token/passphrase), setup
-  message when unconfigured, dry-run toggle, streamed progress lines (bounded
-  scrollback), cancellation via `esc`, shared CLI error mapping, and refreshes
-  the list on success. Config errors are shown without secrets and block runs
-  until resolved.
-- **Purge modal:** shows local tombstone count and remote configured/not
-  configured status (local-only purge still allowed), dry-run toggle, explicit
-  `enter`/`y` run confirmation, progress/cancellation, and refresh on success.
-- **Backup/Export:** editable path inputs with paste support; backup builds a
-  timestamped path in the chosen directory; export rejects an empty path and
-  allows overwrite like the CLI.
-- **Import wizard:** path -> dry-run preview table/summary -> mode toggle
-  re-preview -> confirm real import; cancel before confirm performs no writes.
-- **Too-small terminal:** below 50×10 shows the size notice described above.
-- **Colors:** selected rows use reverse/bold; errors, success, and warnings use
-  color plus text labels. `NO_COLOR=1` disables colors and text styling.
-
-### TUI-specific behavior and deviations
-
-- `--top` is CLI-only; the TUI shows all rows matching the active filters.
-- TUI search uses the same substring filter semantics as `list --search`, not
-  the ranking used by `open --search`.
-- The TUI edit form allows clearing tags by submitting an empty tags field.
-  This is valid at the domain level; CLI `edit --tags ""` remains rejected.
-- Mouse support is intentionally disabled in v1.
-- If the browser opens successfully but incrementing the visit count fails, the
-  TUI shows a warning toast and refreshes instead of reporting total failure.
-- `open --search` keeps the CLI's numbered interactive menu; in the TUI you
-  filter with `/` and press `o` on the selected row.
-- Export overwrite is allowed without an extra confirmation prompt, matching
-  the CLI. The backup modal defaults to `backups` (editable) and writes
-  `<dir>/bmark-backup-YYYYMMDD-HHMMSS.json`; there is no extra env var.
-- Config errors are displayed without secrets and block sync/purge runs until
-  the configuration is valid (purge with unconfigured remote remains
-  local-only).
-
-## Backup, export, and import
-
-Export/backup JSON uses `format_version: 1`, UTC `exported_at`, and links with
-`tags` as a comma-separated string; key order and trailing newline are stable:
+Timestamps in bookmark JSON use UTC without a timezone suffix
+(`YYYY-MM-DDTHH:MM:SS`). Export and backup files use a timestamp with a `Z`
+suffix for `exported_at`. In export/backup files, `tags` is a comma-separated
+string rather than an array:
 
 ```json
 {
@@ -305,164 +238,303 @@ Export/backup JSON uses `format_version: 1`, UTC `exported_at`, and links with
 }
 ```
 
-`backup` writes the same payload to
-`<dir>/bmark-backup-YYYYMMDD-HHMMSS.json` (UTC timestamp, default directory
-`backups`). Exports overwrite an existing file without an extra prompt.
+## Terminal UI
 
-Import accepts either a top-level array or an object with a `links` array.
-`--mode skip` skips existing aliases; `--mode upsert` updates them. `--dry-run`
-parses and validates without writing and prints a preview table and
-`Dry run import completed: created=..., updated=..., skipped=..., failed=...`.
-Invalid JSON/format, missing files, and malformed entries are reported without
-panics; malformed entries (including non-map entries) count as failed. In real
-imports, import runs in a transaction.
+### Starting the UI
 
-## Sync, purge, and encryption
+Run `bmark` with no arguments in an interactive terminal, or run `bmark tui`.
+Both open the full-screen interface.
 
-Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` to enable remote sync. If
-`BMARK_SYNC_KEY` is set, `original_url` and `tags` are encrypted with
-AES-256-GCM in a `bm1:` base64 envelope using a key derived with Argon2id
-(t=3, m=64 MiB, p=1), lowercase hex digest, then SHA-256. The derivation and
-envelope format match the Elixir implementation, so encrypted remotes are
-interchangeable.
+- In a script, pipe, or other non-interactive session, `bmark` prints help and
+  exits with status `1` instead of waiting for input. `bmark tui` prints
+  `bmark tui requires an interactive terminal` and exits with status `1`.
+- The terminal must be at least 50 columns wide and 10 rows tall. Below that,
+  `bmark` shows a size warning and waits for you to resize the window.
+- Mouse support is disabled, so normal terminal text selection and copy still
+  work.
+- Set `NO_COLOR=1` if you prefer no colors or text styling.
+- The UI restores your terminal when you quit, press `ctrl+c`, or hit an error.
 
-- `sync` runs schema setup (read-only inspect in `--dry-run`), fetches remote
-  rows, plans per-alias LWW merges (`updated_at`, visit count max, tombstone
-  propagation/resurrection), and pushes then pulls in a transaction. `--dry-run`
-  performs no writes. Legacy cleartext remote rows are re-encrypted when a key
-  is configured.
-- `purge` permanently deletes soft-deleted tombstones. When remote is
-  configured it purges remote then local; when unconfigured it performs a
-  local-only purge. `--dry-run` counts without writing.
-- Remote errors (encrypted remote, wrong/missing key, HTTP 401/403, other HTTP
-  errors with body detail, transport failures) map to the same user-facing
-  messages in CLI and TUI.
+### Keys
 
-### Zero-knowledge caveats
+Press `?` in the UI to see the same key list.
 
-- Only `original_url` and `tags` are encrypted client-side. Remote metadata
-  remains visible to the remote operator: `short_alias`, `visit_count`,
-  `inserted_at`, `updated_at`, `deleted_at` (tombstones), plus schema and row
-  counts.
-- Losing `BMARK_SYNC_KEY` makes encrypted remote `original_url`/`tags` values
-  permanently unrecoverable; there is no escrow or backdoor.
-- Neither implementation supports changing the remote passphrase in place.
-  Switching keys requires a new remote or a separate migration; old ciphertext
-  cannot be read with a different key.
-- The local SQLite database and JSON backups/exports are not encrypted by
-  bmark; protect them with filesystem permissions/disk encryption.
-- See [`SECURITY.md`](SECURITY.md) for reporting and security details.
+| Where | Key | Action |
+|---|---|---|
+| Anywhere | `?` | Show or hide help |
+| Anywhere | `ctrl+c` | Cancel work in progress and quit |
+| Anywhere | `q` | Quit, close a modal, or cancel a confirmation (types normally in text fields) |
+| Anywhere | `esc` | Go back, cancel, or clear filters on the list |
+| Bookmark list | `j` / `down`, `k` / `up` | Move down or up |
+| Bookmark list | `g` / `home`, `G` / `end` | Jump to the first or last bookmark |
+| Bookmark list | `enter` | Open the bookmark details |
+| Bookmark list | `a`, `e`, `d` / `delete` | Add, edit, or delete a bookmark |
+| Bookmark list | `/` | Search bookmarks as you type |
+| Bookmark list | `p` | Filter by alias prefix |
+| Bookmark list | `f` | Filter by tag |
+| Bookmark list | `s` | Cycle sorting: alias, visits, recently updated, newest |
+| Bookmark list | `c` | Clear search and filters |
+| Bookmark list | `r` | Refresh the list |
+| Bookmark list | `S`, `P` | Open sync or purge |
+| Bookmark list | `b`, `x`, `i` | Open backup, export, or import |
+| List or details | `o`, `O` | Open in your browser normally or in private mode |
+| List or details | `y` | Copy the URL to your clipboard |
+| Details | `j` / `k` / arrow keys | Move to the next or previous bookmark |
+| Details | `esc` / `backspace` / `h` / `left` | Go back to the list |
+| Forms | `tab` / `shift+tab` | Move between fields |
+| Forms | `enter` or `ctrl+s` | Save |
+| Forms | `esc` | Cancel and discard changes |
+| Delete confirmation | `enter` or `y`, `f`, `n` / `esc` / `q` | Confirm, switch to permanent delete, or cancel |
+| Tag picker / help | `j` / `k`, `page up` / `page down`, `enter`, `esc` | Move, select, or close |
+| Sync / purge | `d`, `enter` (or `y` for purge), `esc` | Toggle preview mode, run, or cancel |
+| Import wizard | `m`, `enter`, `esc` | Switch skip/upsert mode, preview/confirm, or cancel |
 
-## Compatibility and migration
+### What each screen does
 
-- Existing Elixir SQLite databases open directly; migrations are idempotent and
-  schema/index DDL matches the Ecto schema. v1 adds no new schema migrations.
-- Link JSON timestamps are naive UTC `YYYY-MM-DDTHH:MM:SS` (no `Z`); export
-  `exported_at` is UTC ISO-8601 with `Z`.
-- Restore hints use platform-aware shell quoting (`platform.QuoteArg`) rather
-  than raw argument concatenation.
-- LIKE wildcards in `--prefix`/`--search`/`--tag` filters are escaped.
-- Display-width-aware padding/truncation uses terminal cell width (wide CJK
-  and emoji differ from Elixir code-point slicing).
-- Remote sync schema, Hrana wire shapes, LWW plan, and encryption envelopes are
-  verified against fixtures generated from the pinned Elixir reference commit
-  `01b1e928119ddba5ea57aeb811b3cfac172b06b4`; a reverse-interop helper verifies
-  Go-produced DB/ciphertext/Hrana with the Elixir oracle.
+- **Bookmark list:** browse all bookmarks, with filters and sorting. The
+  selected bookmark stays selected while the list refreshes or changes.
+- **Details:** see the full URL, tags, visit count, and timestamps for one
+  bookmark, and open or copy it.
+- **Add and edit forms:** show validation errors next to the field that needs
+  attention. Edit can rename a bookmark and clear its tags by leaving the tags
+  field empty.
+- **Delete confirmation:** soft delete is the default. Press `f` to switch to a
+  permanent delete.
+- **Sync:** shows only the remote host name (never your token or passphrase),
+  lets you preview with dry-run, shows progress, and can be cancelled with
+  `esc`. If sync is not configured, it tells you what is missing.
+- **Purge:** shows how many deleted bookmarks are waiting to be cleaned up,
+  lets you preview with dry-run, and asks for confirmation before running.
+- **Backup and export:** let you edit the destination path and paste a path in.
+  Export overwrites an existing file, just like the command line.
+- **Import wizard:** choose a file, preview what would change, switch between
+  skip and upsert, then confirm. Cancelling before confirmation writes nothing.
+- **Help:** press `?` for the full key list.
 
-### Differences from Elixir / intentional fixes
+The UI search box uses the same matching rules as `bmark list --search`, not
+the ranked search used by `bmark open --search`. The UI shows all matching
+bookmarks; `--top` is available only on the command line.
 
-- Binary name/help/restore hints use `bmark` instead of `mix bmark`; fish
-  completion currently emits both legacy and direct blocks.
-- Added `tui`, `--db`, and `--version`.
-- `sync --dry-run` and `purge --dry-run` perform read-only schema inspection
-  and never create/alter remote schema (Elixir could write during dry-run).
-- Legacy cleartext remote rows are re-encrypted when a key is configured.
-- `get --json --copy` keeps stdout pure JSON by writing copy output to stderr.
-- Restore hints shell-quote arguments; LIKE wildcards are escaped.
-- Non-map/malformed import entries are counted failed without panics;
-  unparseable sync-plan values return clean errors instead of raising.
-- Unicode table/UI widths use terminal cell width rather than code points.
-- TUI deviations: empty-tags edit allowed, no mouse, no `--top`, list-filter
-  search semantics, export overwrite without prompt, open increment-failure
-  warning, and config-error run blocking (see TUI section above).
-- See [`CHANGELOG.md`](CHANGELOG.md) for the full list and rationale.
+## Sync with Turso
 
-### Migration and rollback
+To sync, set these environment variables (or put them in `.env` or
+`.env.local`):
 
-Keep a copy of the live DB, run `bmark backup` and `bmark export`, verify
-`bmark list`/`get --json`, then run `bmark sync --dry-run` before a real sync.
-Stop the Elixir writer before switching; do not run Elixir and Go writers
-concurrently on the same DB file. To roll back, stop Go and run the pinned
-Elixir implementation against the same DB (or restore the pre-cutover copy if
-corruption is suspected). Full step-by-step instructions are in
+```bash
+TURSO_DATABASE_URL=libsql://your-database.turso.io
+TURSO_AUTH_TOKEN=your-token
+BMARK_SYNC_KEY=your-optional-passphrase
+```
+
+Then preview and run a sync:
+
+```bash
+bmark sync --dry-run
+bmark sync
+```
+
+- `bmark sync --dry-run` checks what would change without writing anything to
+  your local database or the remote database.
+- `bmark sync` merges changes from both sides. If two devices changed the same
+  bookmark, the most recently updated version wins, and the higher visit count
+  is kept. Deletions are synced too.
+- `bmark rm` marks a bookmark as deleted so the deletion reaches your other
+  devices. `bmark purge` permanently removes those deleted entries. If Turso
+  is configured, purge cleans the remote first, then the local database.
+- If you turn on encryption after some bookmarks were already stored remotely
+  in plain text, the next sync encrypts them.
+
+### Encryption and privacy
+
+When `BMARK_SYNC_KEY` is set, `bmark` encrypts bookmark URLs and tags before
+sending them to Turso. Your passphrase is never sent to the server.
+
+The encryption format matches the Elixir version of `bmark`, so both versions
+can read the same encrypted remote database when given the same passphrase.
+Under the hood, it uses AES-256-GCM and an Argon2id-derived key.
+
+What stays private and what does not:
+
+- **Encrypted:** `original_url` and `tags`
+- **Visible to Turso:** `short_alias`, `visit_count`, `inserted_at`,
+  `updated_at`, `deleted_at` (deletion markers), plus database structure and
+  row counts
+- **Not encrypted locally:** your local database file and JSON backups/exports
+  are stored in plain text. Protect them with file permissions or disk
+  encryption.
+
+Important:
+
+- If you lose `BMARK_SYNC_KEY`, encrypted URLs and tags in the remote database
+  cannot be recovered. There is no recovery key or backdoor.
+- You cannot change the passphrase in place. Switching to a new passphrase
+  requires a new remote database or a separate migration.
+- A wrong passphrase or tampered remote data fails to decrypt and returns an
+  error without showing partial data.
+
+See [`SECURITY.md`](SECURITY.md) for more about security and how to report a
+problem.
+
+## Backup, export, and import
+
+- `bmark export <file>` writes all bookmarks to a JSON file and overwrites the
+  file if it already exists.
+- `bmark backup --dir <folder>` writes the same kind of file with a timestamped
+  name such as `bmark-backup-20261224-100000.json` (UTC time). The default
+  folder is `backups`.
+- `bmark import <file>` accepts either a JSON array of bookmarks or an object
+  with a `links` array, including files created by `export` or `backup`.
+
+Import modes:
+
+- `--mode skip` (default) keeps existing bookmarks with the same alias.
+- `--mode upsert` updates existing bookmarks with the new values.
+- `--dry-run` shows a preview and counts without changing your database.
+
+Malformed entries and invalid files produce clear error messages instead of
+crashing. During a real import, the changes are applied together, so a failure
+does not leave a half-finished import.
+
+## Migrating from the Elixir version
+
+This version is designed so you can switch without re-exporting your data. It
+uses the same default database location, database layout, backup/export format,
+Turso sync format, and encryption format as the Elixir version.
+
+Basic steps:
+
+1. **Back up first.** While `bmark` is not running, run the Elixir version's
+   `mix bmark backup` and copy your database file.
+2. **Install the new binary** and check that it can read your data:
+   `bmark list`, `bmark get <alias>`, and `bmark export check.json`.
+3. **Check sync without changing anything:** `bmark sync --dry-run`.
+4. **Stop using `mix bmark`** and start using `bmark`. Do not run the Elixir
+   and Go versions against the same database file at the same time.
+5. **Run a real sync** when you are ready: `bmark sync`. If you use
+   encryption, confirm another device using the same passphrase can still read
+   your bookmarks.
+
+If you need to go back, stop using the Go binary and run the Elixir version
+again. It can read the database written by the Go version. Only restore your
+pre-migration copy if you suspect the database is damaged, because restoring
+it discards changes made after you switched.
+
+For the full checklist, including rollback details, see
 [`MIGRATION.md`](MIGRATION.md).
+
+### Differences from the Elixir version
+
+Most behavior is the same, but there are a few intentional changes:
+
+- The binary is called `bmark` instead of `mix bmark`. Help text and restore
+  hints use `bmark`.
+- There is a new `tui` command, and running `bmark` with no arguments opens
+  the terminal UI when you are in an interactive terminal.
+- `--db` and `--version` are available.
+- `sync --dry-run` and `purge --dry-run` never create or change remote
+  database structure.
+- If you enable encryption while plain-text bookmarks already exist remotely,
+  they are encrypted on the next sync.
+- `bmark get --json --copy` keeps JSON output clean by writing the clipboard
+  message to standard error.
+- Restore hints are properly quoted for your shell, and wildcard characters in
+  filters are treated as literal text.
+- Malformed import entries and unexpected sync data produce clean errors
+  instead of crashes.
+- Table and UI widths handle wide characters (such as CJK text and emoji)
+  properly.
+- The terminal UI lets you clear tags in the edit form, has mouse support
+  disabled, uses list-style search matching, and allows export to overwrite
+  files without an extra prompt.
+- Fish completion includes both the old `mix bmark` commands and the new
+  `bmark` commands during the transition.
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the full list.
 
 ## Troubleshooting
 
-- **`bmark tui requires an interactive terminal`**: run from an interactive
-  terminal (TTY stdin and stdout), not a pipe or CI job.
-- **`Terminal too small (need at least 50x10)`**: resize the terminal; the view
-  updates on resize.
-- **Sync not configured**: set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`
-  (check `.env`/`.env.local` precedence and exported env). The exact setup
-  message is shown in CLI and TUI without exposing secrets.
-- **Encrypted remote / wrong key**: set `BMARK_SYNC_KEY` to the passphrase used
-  when the remote was encrypted. `The remote database is encrypted...` means
-  no key was set; `Decryption failed — wrong BMARK_SYNC_KEY...` means the key
-  does not match (or the remote was tampered with).
-- **HTTP 401/403**: the Turso auth token is missing, expired, or lacks
-  permission; create a new token and update `TURSO_AUTH_TOKEN`.
-- **Other sync HTTP/transport errors**: check the remote URL (including
-  `libsql://` → `https://` normalization), network connectivity, and the
-  detailed response body included in the error.
-- **Open/copy failures**: the TUI/CLI uses platform browser/clipboard helpers
-  (`xdg-open`, `open`, Windows launchers; `wl-copy`/`xclip`, `pbcopy`, `clip`).
-  On headless or SSH sessions install the helper or expect an error banner; no
-  crash occurs.
-- **Terminal left in a strange state**: the TUI restores the alternate screen
-  and cursor on quit, `ctrl+c`, and errors. If a terminal is killed
-  externally, run `reset` or start a new terminal session.
-- **Database busy/locked**: writes are serialized per connection; let any
-  in-flight sync/purge or slow query finish, and never run the Elixir and Go
-  writers concurrently. The TUI keeps old rows visible during refreshes and
-  shows an error banner on failure.
-- **macOS Gatekeeper warning**: downloaded unsigned binaries may need
-  `xattr -d com.apple.quarantine ./bmark`.
+**`bmark tui requires an interactive terminal`**  
+Run `bmark` from a normal terminal, not from a pipe, script, or CI job.
+
+**`Terminal too small (need at least 50x10)`**  
+Make your terminal window larger. The UI updates when you resize it.
+
+**Sync says it is not configured**  
+Set `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN`, and make sure the values are
+available to the process (check `.env`, `.env.local`, and your shell
+environment).
+
+**Sync reports an encrypted remote or wrong passphrase**  
+Set `BMARK_SYNC_KEY` to the passphrase used when the remote database was
+encrypted. If the key is wrong, decryption fails; check for typos or extra
+spaces.
+
+**Sync returns HTTP 401 or 403**  
+Your Turso token is missing, expired, or does not have permission. Create a new
+token and update `TURSO_AUTH_TOKEN`.
+
+**Other sync errors**  
+Check the remote URL, your network connection, and any details included in the
+error message. `libsql://` URLs are converted to `https://` automatically.
+
+**Opening a link or copying to the clipboard fails**  
+`bmark` uses your system's browser and clipboard tools (`xdg-open`, `open`,
+Windows launchers, `wl-copy`/`xclip`, `pbcopy`, `clip`). On a headless machine
+or over SSH, install the needed helper or expect an error message. The program
+will not crash.
+
+**The terminal looks strange after closing the UI**  
+`bmark` restores the terminal when it exits normally, on `ctrl+c`, and on
+errors. If the process was killed from outside, run `reset` or open a new
+terminal window.
+
+**The database is busy or locked**  
+Wait for any running sync, purge, or slow operation to finish. Never run the
+Elixir and Go versions as writers on the same database file at the same time.
+
+**macOS says the app cannot be opened**  
+Downloaded binaries are not signed. Try:
+
+```bash
+xattr -d com.apple.quarantine ./bmark
+```
+
+## Shell completion
+
+Generate fish completions with:
+
+```fish
+bmark completion fish > ~/.config/fish/completions/bmark.fish
+```
+
+The generated script currently supports both `bmark` and the old `mix bmark`
+commands so you can switch over gradually.
+
+## More documentation
+
+- [`CHANGELOG.md`](CHANGELOG.md) — release history and intentional changes
+- [`MIGRATION.md`](MIGRATION.md) — switching from the Elixir version and rolling back
+- [`SECURITY.md`](SECURITY.md) — security model and vulnerability reporting
+- [`CONTRIBUTING.md`](CONTRIBUTING.md) — development setup, project layout, and testing
 
 ## Development
 
-```bash
-make build            # static binary at bin/bmark (CGO_ENABLED=0)
-make test             # go test ./...
-make test-race        # go test -race ./...
-make smoke            # go test -tags=smoke -count=1 ./test/smoke
-make lint             # gofmt -l, go vet, golangci-lint
-make fmt
-make compat-vectors   # regenerate testdata/compat fixtures from ../bmark (Elixir)
-make compat-verify    # verify Go DB/crypto/Hrana with the Elixir oracle
-make release-snapshot # GoReleaser snapshot + Linux binary smoke/static check
-```
-
-TUI tests use fakes for the store, backup service, opener, clipboard,
-sync/purge runners, TTY check, and clock; they do not use real timers, network,
-browser, clipboard, or database. View snapshots live in
-`internal/tui/testdata/golden/` and are updated with:
+If you want to build or contribute:
 
 ```bash
-go test ./internal/tui -run TestViewGoldens -update
+make build             # build a static binary at bin/bmark
+make test              # run the test suite
+make test-race         # run tests with the race detector
+make smoke             # run binary smoke tests
+make lint              # check formatting, vet, and lint
+make fmt               # format Go code
+make compat-vectors    # regenerate compatibility fixtures from ../bmark
+make compat-verify     # verify Go output against the Elixir version
+make release-snapshot  # test a local release build
 ```
 
-Golden tests run in no-color mode and assert exact dimensions, line widths, and
-absence of ANSI escapes. Compatibility fixtures live under
-`testdata/compat/` and are consumed by the domain package tests; generator and
-Elixir verifier scripts live in `testdata/compat/scripts/` and are documented
-in `testdata/compat/README.md`. CI runs Linux/macOS/Windows tests, race/lint,
-binary smoke tests, cross-compilation for all targets, and a scheduled/manual
-Elixir compat workflow. Package boundaries, invariants, and test hygiene are
-described in [`CONTRIBUTING.md`](CONTRIBUTING.md).
-
-Manual terminal smoke testing (Linux/macOS/Windows terminals and tmux) is
-recommended before release; see the release checklist for the full matrix.
+See [`CONTRIBUTING.md`](CONTRIBUTING.md) for package layout, compatibility
+requirements, and test conventions.
 
 ## License
 
