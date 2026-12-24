@@ -1,0 +1,3 @@
+# Keep text fixtures and source files LF on every platform so golden tests
+# compare byte-for-byte across Linux, macOS, and Windows checkouts.
+* text=auto eol=lf
