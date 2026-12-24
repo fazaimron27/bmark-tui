@@ -55,15 +55,15 @@ directly.
 ## Reverse interop verification (Go → Elixir)
 
 `internal/compat/cmd/compatgen` writes Go-produced fixtures for the Elixir
-verifier; it is a development helper, not part of the shipped `bmark` binary.
+verifier; it is a development helper, not part of the shipped `bmark-tui` binary.
 
 ```sh
 # Go repo root (or simply `make compat-verify`)
-go run ./internal/compat/cmd/compatgen -out /tmp/bmark-interop
+go run ./internal/compat/cmd/compatgen -out /tmp/bmark-tui-interop
 go test ./internal/compat/...   # hermetic self-check of the generator
 
 # Elixir reference repo root
-MIX_ENV=test mix run --no-start ../bmark-tui/testdata/compat/scripts/verify_go_interop.exs /tmp/bmark-interop
+MIX_ENV=test mix run --no-start ../bmark-tui/testdata/compat/scripts/verify_go_interop.exs /tmp/bmark-tui-interop
 ```
 
 The helper writes:
@@ -116,21 +116,21 @@ seed.("hex", "https://hex.pm", "elixir,package", 1, "2026-01-02T03:04:05", "2026
 seed.("ecto", "https://hexdocs.pm/ecto", "db,elixir", 2, "2026-02-01T00:00:00", "2026-02-02T00:00:00", nil)
 seed.("old", "https://old.example", "gone", 0, "2026-01-01T00:00:00", "2026-03-01T12:00:00", "2026-03-01T12:00:00")
 '
-sqlite3 /tmp/bmark_test.sqlite3 \
+sqlite3 /tmp/bmark-tui_test.sqlite3 \
   "UPDATE schema_migrations SET inserted_at = '2026-01-01T00:00:00'; PRAGMA wal_checkpoint(TRUNCATE);"
-sqlite3 /tmp/bmark_test.sqlite3 ".backup 'testdata/compat/elixir_db.sqlite3'"
+sqlite3 /tmp/bmark-tui_test.sqlite3 ".backup 'testdata/compat/elixir_db.sqlite3'"
 
 MIX_ENV=test mix ecto.drop --quiet
 MIX_ENV=test mix ecto.create --quiet
 MIX_ENV=test mix ecto.migrate --to 20260423000000 --quiet
-sqlite3 /tmp/bmark_test.sqlite3 "
+sqlite3 /tmp/bmark-tui_test.sqlite3 "
   INSERT INTO links (short_alias, original_url, tags, visit_count, inserted_at, updated_at)
   VALUES ('legacy', 'https://legacy.example', 'old,tag', 5, '2026-01-01T00:00:00', '2026-01-01T00:00:00');
   INSERT INTO links (short_alias, original_url, tags, visit_count, inserted_at, updated_at)
   VALUES ('second', 'https://second.example', '', 0, '2026-01-02T00:00:00', '2026-01-02T00:00:00');
   UPDATE schema_migrations SET inserted_at = '2026-01-01T00:00:00';
   PRAGMA wal_checkpoint(TRUNCATE);"
-sqlite3 /tmp/bmark_test.sqlite3 ".backup 'testdata/compat/elixir_db_v1.sqlite3'"
+sqlite3 /tmp/bmark-tui_test.sqlite3 ".backup 'testdata/compat/elixir_db_v1.sqlite3'"
 ```
 
 `backup_export.golden.json` mirrors the payload produced by

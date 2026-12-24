@@ -1,12 +1,15 @@
 # Contributing
 
-Thanks for helping improve `bmark`. This repository is the Go implementation of
-the Elixir `bmark` bookmark manager; the Elixir implementation (pinned commit
-`01b1e928119ddba5ea57aeb811b3cfac172b06b4` for v1) is the compatibility oracle.
+Thanks for helping improve `bmark-tui`. This repository is the Go
+implementation of the Elixir `bmark` bookmark manager; the Elixir implementation
+(pinned commit `01b1e928119ddba5ea57aeb811b3cfac172b06b4` for v1) is the
+data-format compatibility oracle. `bmark-tui` intentionally uses its own
+command name, default database path, and environment variables so it does not
+collide with the Elixir installation.
 
 ## Package boundaries
 
-- `cmd/bmark` — process entrypoint: loads env/config, sets up signals and
+- `cmd/bmark-tui` — process entrypoint: loads env/config, sets up signals and
   dependencies, calls `cli.Execute`.
 - `internal/cli` — command dispatch, OptionParser-compatible flag parsing,
   help/completion generation, output rendering, CLI dependency seams. The TUI
@@ -37,23 +40,29 @@ the Elixir `bmark` bookmark manager; the Elixir implementation (pinned commit
 Changes must preserve these unless a documented decision in the parity
 checklist says otherwise:
 
-- Default DB path `~/.config/bmark/database.sqlite3` and Ecto-compatible
-  schema/migrations/index names.
+- Default DB path `~/.config/bmark-tui/database.sqlite3` and Ecto-compatible
+  schema/migrations/index names. `BMARK_TUI_DB_PATH` and `BMARK_TUI_SYNC_KEY`
+  are the supported env overrides; old Elixir `BMARK_*` vars are not read.
+- Data formats remain compatible with the Elixir reference: SQLite schema,
+  JSON export/backup, Turso protocol, and encryption envelope/derivation
+  (including the original `bmark.turso.sync/v1` salt).
 - Naive UTC timestamp format `YYYY-MM-DDTHH:MM:SS` for DB/JSON links;
   `exported_at` is UTC ISO-8601 with `Z`.
-- CLI help/usage, aliases, exit codes (0 success, 1 error), JSON field order,
-  table formatting, and user-facing error messages (except the intentional
-  deviations documented in the README/CHANGELOG).
+- CLI help/usage uses the `bmark-tui` prefix; aliases, exit codes (0 success,
+  1 error), JSON field order, table formatting, and user-facing error messages
+  stay aligned except for the intentional deviations documented in the
+  README/CHANGELOG. Fish completion is direct-only (`bmark-tui`).
 - Backup/export JSON `format_version: 1` with comma-separated tags strings;
   link JSON uses tags arrays.
 - Hrana `/v2/pipeline` request/response shapes, sync LWW plan truth table,
-  encryption envelope/AAD/key derivation, and remote schema DDL.
+  encryption envelope/AAD/key derivation (salt unchanged), and remote schema
+  DDL.
 - Do not run Elixir and Go writers concurrently on the same database.
 
 ## Development workflow
 
 ```bash
-make build            # static binary at bin/bmark (CGO_ENABLED=0)
+make build            # static binary at bin/bmark-tui (CGO_ENABLED=0)
 make test             # go test ./...
 make test-race        # go test -race ./...
 make smoke            # go test -tags=smoke -count=1 ./test/smoke

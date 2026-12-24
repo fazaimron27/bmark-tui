@@ -1,15 +1,16 @@
-# bmark
+# bmark-tui
 
-`bmark` is a bookmark manager for your terminal. Save links under short names,
-tag and search them, open them in your browser, and optionally keep them in
-sync across machines with Turso.
+`bmark-tui` is a bookmark manager for your terminal. Save links under short
+names, tag and search them, open them in your browser, and optionally keep them
+in sync across machines with Turso.
 
 You can use it as a regular command-line tool or launch a full-screen terminal
-interface by running `bmark` with no arguments.
+interface by running `bmark-tui` with no arguments.
 
-If you already use the Elixir version of `bmark`, this version is a drop-in
-replacement: it uses the same database file, backup files, sync service, and
-encryption format.
+If you already use the Elixir version of `bmark`, `bmark-tui` uses the same
+database, backup, sync, and encryption formats. It has its own command name,
+default paths, and environment variables, so it can sit alongside the Elixir
+version without sharing files or settings by accident.
 
 ## What you can do
 
@@ -28,9 +29,9 @@ encryption format.
 
 Download the archive for your system from the GitHub Releases page:
 
-- Linux: `bmark_<version>_Linux_x86_64.tar.gz` or `..._Linux_arm64.tar.gz`
-- macOS: `bmark_<version>_Darwin_x86_64.tar.gz` or `..._Darwin_arm64.tar.gz`
-- Windows: `bmark_<version>_Windows_x86_64.zip` or `..._Windows_arm64.zip`
+- Linux: `bmark-tui_<version>_Linux_x86_64.tar.gz` or `..._Linux_arm64.tar.gz`
+- macOS: `bmark-tui_<version>_Darwin_x86_64.tar.gz` or `..._Darwin_arm64.tar.gz`
+- Windows: `bmark-tui_<version>_Windows_x86_64.zip` or `..._Windows_arm64.zip`
 
 Each release also includes `checksums.txt` so you can verify your download.
 
@@ -46,17 +47,17 @@ On Windows, compare the output of this command with the matching line in
 `checksums.txt`:
 
 ```powershell
-Get-FileHash .\bmark_<version>_Windows_x86_64.zip -Algorithm SHA256
+Get-FileHash .\bmark-tui_<version>_Windows_x86_64.zip -Algorithm SHA256
 ```
 
-Extract the archive, then put `bmark` (or `bmark.exe` on Windows) somewhere on
-your `PATH`.
+Extract the archive, then put `bmark-tui` (or `bmark-tui.exe` on Windows)
+somewhere on your `PATH`.
 
 The release binaries are not code-signed. On macOS, Gatekeeper may block the
 first run. You can allow it with:
 
 ```bash
-xattr -d com.apple.quarantine ./bmark
+xattr -d com.apple.quarantine ./bmark-tui
 ```
 
 ### Build from source
@@ -65,14 +66,14 @@ You need Go 1.26 or newer.
 
 ```bash
 make build
-./bin/bmark --version
+./bin/bmark-tui --version
 ```
 
-This produces a single static binary at `bin/bmark`. You can also install it
-with:
+This produces a single static binary at `bin/bmark-tui`. You can also install
+it with:
 
 ```bash
-go install github.com/fazaimron27/bmark-tui/cmd/bmark@latest
+go install github.com/fazaimron27/bmark-tui/cmd/bmark-tui@latest
 ```
 
 Package manager installs (Homebrew, Scoop, etc.) are not provided at this
@@ -82,36 +83,40 @@ time.
 
 ```bash
 # Add a bookmark
-bmark add gh https://github.com --tags work,dev
+bmark-tui add gh https://github.com --tags work,dev
 
 # Print its URL
-bmark get gh
+bmark-tui get gh
 
 # List bookmarks tagged "work", most visited first
-bmark list --tag work --sort visits --top 10
+bmark-tui list --tag work --sort visits --top 10
 
 # Open it in your browser
-bmark open gh
+bmark-tui open gh
 
 # Open the terminal UI
-bmark
+bmark-tui
 ```
 
 ## Where your bookmarks are stored
 
-By default, `bmark` keeps your bookmarks in:
+By default, `bmark-tui` keeps your bookmarks in:
 
 ```
-~/.config/bmark/database.sqlite3
+~/.config/bmark-tui/database.sqlite3
 ```
 
 The folder is created automatically the first time it is needed. You can use a
-different database with the `--db` flag or the `BMARK_DB_PATH` environment
+different database with the `--db` flag or the `BMARK_TUI_DB_PATH` environment
 variable.
+
+The Elixir version uses `~/.config/bmark/database.sqlite3` instead, so the two
+tools do not share a database by default. To use an existing Elixir database,
+see [Migrating from the Elixir version](#migrating-from-the-elixir-version).
 
 ## Configuration
 
-`bmark` reads `.env` and `.env.local` from the current directory when it
+`bmark-tui` reads `.env` and `.env.local` from the current directory when it
 starts. If the same variable appears in more than one place, the later source
 wins:
 
@@ -123,10 +128,13 @@ See `.env.example` for an example file.
 
 | Variable | What it does |
 |---|---|
-| `BMARK_DB_PATH` | Use a different database file |
+| `BMARK_TUI_DB_PATH` | Use a different database file |
 | `TURSO_DATABASE_URL` | Your Turso database URL (`libsql://` is accepted and converted to `https://`) |
 | `TURSO_AUTH_TOKEN` | Your Turso access token |
-| `BMARK_SYNC_KEY` | Optional passphrase for encrypting synced bookmarks |
+| `BMARK_TUI_SYNC_KEY` | Optional passphrase for encrypting synced bookmarks |
+
+The old Elixir variables `BMARK_DB_PATH` and `BMARK_SYNC_KEY` are not read by
+`bmark-tui`; use the `BMARK_TUI_*` names above.
 
 You can also pass `--db <path>` to any command, and `--version` prints the
 version of the binary you are running.
@@ -135,33 +143,33 @@ version of the binary you are running.
 
 Every command exits with status `0` when it succeeds and `1` when it fails.
 Output is written to standard output, except for the clipboard message from
-`bmark get --json --copy`, which goes to standard error so the JSON output
+`bmark-tui get --json --copy`, which goes to standard error so the JSON output
 stays clean.
 
-Run `bmark help` to see the built-in summary.
+Run `bmark-tui help` to see the built-in summary.
 
 ### Common examples
 
 ```bash
-bmark add gh https://github.com --tags work,dev
-bmark get gh
-bmark get gh --json
-bmark list
-bmark list --tag work --sort visits --top 10
-bmark list --search github --json
-bmark open gh
-bmark open --incognito gh
-bmark open --search github
-bmark edit gh --url https://github.com/fazaimron27/bmark --tags dev --rename gh-bmark
-bmark rm gh
-bmark rm --force gh
-bmark tags
-bmark backup --dir backups
-bmark export bookmarks.json
-bmark import bookmarks.json --mode upsert --dry-run
-bmark sync --dry-run
-bmark purge --dry-run
-bmark completion fish
+bmark-tui add gh https://github.com --tags work,dev
+bmark-tui get gh
+bmark-tui get gh --json
+bmark-tui list
+bmark-tui list --tag work --sort visits --top 10
+bmark-tui list --search github --json
+bmark-tui open gh
+bmark-tui open --incognito gh
+bmark-tui open --search github
+bmark-tui edit gh --url https://github.com/fazaimron27/bmark-tui --tags dev --rename gh-bmark-tui
+bmark-tui rm gh
+bmark-tui rm --force gh
+bmark-tui tags
+bmark-tui backup --dir backups
+bmark-tui export bookmarks.json
+bmark-tui import bookmarks.json --mode upsert --dry-run
+bmark-tui sync --dry-run
+bmark-tui purge --dry-run
+bmark-tui completion fish
 ```
 
 ### Commands
@@ -170,25 +178,25 @@ Short aliases are shown in parentheses.
 
 | Command | What it does |
 |---|---|
-| `add` (`a`) | `bmark add <short_alias> <original_url> [--tags <tags>]` — save a new bookmark. Tags are comma-separated; they are trimmed, lowercased, and deduplicated. Use `-T` as the short flag for `--tags`. |
-| `edit` (`e`) | `bmark edit <short_alias> [--url <url>] [--tags <tags>] [--rename <new_alias>]` — change a bookmark. At least one flag is required. Short flags: `-u`, `-T`, `-r`. |
-| `get` (`g`) | `bmark get <short_alias> [--json] [--copy]` — print the URL, print the bookmark as JSON, or copy the URL to the clipboard. Short flags: `-j`, `-c`. |
-| `open` (`o`) | `bmark open [--incognito] <short_alias>` or `bmark open [--incognito] --search <text>` — open a bookmark in your browser. With `--search`, if several bookmarks match, you choose one from a numbered list. Short flags: `-i`, `-s`. |
-| `rm` (`r`, `del`, `delete`) | `bmark rm [--force] <short_alias>` — remove a bookmark. By default it is a soft delete, which syncs to your other devices. `--force` deletes it permanently right away. Short flag: `-f`. |
-| `list` (`ls`) | `bmark list [--prefix <text>] [--tag <tag>] [--search <text>] [--top <count>] [--sort <field>] [--json]` — list bookmarks. Filters can be combined. `--sort` accepts `alias`, `visits`, `recent`, or `created`. Short flags: `-p`, `-T`, `-s`, `-t`, `-S`, `-j`. |
-| `tags` (`tg`) | `bmark tags [--json]` — list tags and how many bookmarks use each one. Short flag: `-j`. |
-| `export` (`ex`) | `bmark export <file_path>` — save all bookmarks to a JSON file. An existing file is overwritten. |
-| `import` (`im`) | `bmark import <file_path> [--mode <skip\|upsert>] [--dry-run]` — import bookmarks from JSON. `skip` leaves existing aliases alone; `upsert` updates them. `--dry-run` shows what would happen without writing anything. Short flags: `-m`, `-n`. |
-| `backup` (`bk`) | `bmark backup [--dir <directory>]` — save a timestamped JSON backup in `<directory>` (default: `backups`). Short flag: `-d`. |
-| `sync` (`sy`) | `bmark sync [--dry-run]` — sync with Turso. `--dry-run` shows the result without changing local or remote data. Short flag: `-n`. |
-| `purge` (`pu`) | `bmark purge [--dry-run]` — permanently remove bookmarks that were soft-deleted. If Turso is configured, both the remote and local copies are cleaned up; otherwise only the local database is cleaned up. Short flag: `-n`. |
-| `tui` | `bmark tui` — open the terminal UI. |
-| `help` | `bmark help` — show help. |
-| `completion` (`c`) | `bmark completion fish` — print a fish shell completion script. |
+| `add` (`a`) | `bmark-tui add <short_alias> <original_url> [--tags <tags>]` — save a new bookmark. Tags are comma-separated; they are trimmed, lowercased, and deduplicated. Use `-T` as the short flag for `--tags`. |
+| `edit` (`e`) | `bmark-tui edit <short_alias> [--url <url>] [--tags <tags>] [--rename <new_alias>]` — change a bookmark. At least one flag is required. Short flags: `-u`, `-T`, `-r`. |
+| `get` (`g`) | `bmark-tui get <short_alias> [--json] [--copy]` — print the URL, print the bookmark as JSON, or copy the URL to the clipboard. Short flags: `-j`, `-c`. |
+| `open` (`o`) | `bmark-tui open [--incognito] <short_alias>` or `bmark-tui open [--incognito] --search <text>` — open a bookmark in your browser. With `--search`, if several bookmarks match, you choose one from a numbered list. Short flags: `-i`, `-s`. |
+| `rm` (`r`, `del`, `delete`) | `bmark-tui rm [--force] <short_alias>` — remove a bookmark. By default it is a soft delete, which syncs to your other devices. `--force` deletes it permanently right away. Short flag: `-f`. |
+| `list` (`ls`) | `bmark-tui list [--prefix <text>] [--tag <tag>] [--search <text>] [--top <count>] [--sort <field>] [--json]` — list bookmarks. Filters can be combined. `--sort` accepts `alias`, `visits`, `recent`, or `created`. Short flags: `-p`, `-T`, `-s`, `-t`, `-S`, `-j`. |
+| `tags` (`tg`) | `bmark-tui tags [--json]` — list tags and how many bookmarks use each one. Short flag: `-j`. |
+| `export` (`ex`) | `bmark-tui export <file_path>` — save all bookmarks to a JSON file. An existing file is overwritten. |
+| `import` (`im`) | `bmark-tui import <file_path> [--mode <skip\|upsert>] [--dry-run]` — import bookmarks from JSON. `skip` leaves existing aliases alone; `upsert` updates them. `--dry-run` shows what would happen without writing anything. Short flags: `-m`, `-n`. |
+| `backup` (`bk`) | `bmark-tui backup [--dir <directory>]` — save a timestamped JSON backup in `<directory>` (default: `backups`). Short flag: `-d`. |
+| `sync` (`sy`) | `bmark-tui sync [--dry-run]` — sync with Turso. `--dry-run` shows the result without changing local or remote data. Short flag: `-n`. |
+| `purge` (`pu`) | `bmark-tui purge [--dry-run]` — permanently remove bookmarks that were soft-deleted. If Turso is configured, both the remote and local copies are cleaned up; otherwise only the local database is cleaned up. Short flag: `-n`. |
+| `tui` | `bmark-tui tui` — open the terminal UI. |
+| `help` | `bmark-tui help` — show help. |
+| `completion` (`c`) | `bmark-tui completion fish` — print a fish shell completion script. |
 
 ### JSON output for scripts
 
-`bmark get <alias> --json` prints one bookmark:
+`bmark-tui get <alias> --json` prints one bookmark:
 
 ```json
 {
@@ -204,8 +212,8 @@ Short aliases are shown in parentheses.
 }
 ```
 
-`bmark list --json` prints an array of the same objects. `bmark tags --json`
-prints objects like:
+`bmark-tui list --json` prints an array of the same objects.
+`bmark-tui tags --json` prints objects like:
 
 ```json
 [
@@ -242,14 +250,14 @@ string rather than an array:
 
 ### Starting the UI
 
-Run `bmark` with no arguments in an interactive terminal, or run `bmark tui`.
-Both open the full-screen interface.
+Run `bmark-tui` with no arguments in an interactive terminal, or run
+`bmark-tui tui`. Both open the full-screen interface.
 
-- In a script, pipe, or other non-interactive session, `bmark` prints help and
-  exits with status `1` instead of waiting for input. `bmark tui` prints
-  `bmark tui requires an interactive terminal` and exits with status `1`.
+- In a script, pipe, or other non-interactive session, `bmark-tui` prints help
+  and exits with status `1` instead of waiting for input. `bmark-tui tui` prints
+  `bmark-tui tui requires an interactive terminal` and exits with status `1`.
 - The terminal must be at least 50 columns wide and 10 rows tall. Below that,
-  `bmark` shows a size warning and waits for you to resize the window.
+  `bmark-tui` shows a size warning and waits for you to resize the window.
 - Mouse support is disabled, so normal terminal text selection and copy still
   work.
 - Set `NO_COLOR=1` if you prefer no colors or text styling.
@@ -311,9 +319,9 @@ Press `?` in the UI to see the same key list.
   skip and upsert, then confirm. Cancelling before confirmation writes nothing.
 - **Help:** press `?` for the full key list.
 
-The UI search box uses the same matching rules as `bmark list --search`, not
-the ranked search used by `bmark open --search`. The UI shows all matching
-bookmarks; `--top` is available only on the command line.
+The UI search box uses the same matching rules as `bmark-tui list --search`,
+not the ranked search used by `bmark-tui open --search`. The UI shows all
+matching bookmarks; `--top` is available only on the command line.
 
 ## Sync with Turso
 
@@ -323,35 +331,38 @@ To sync, set these environment variables (or put them in `.env` or
 ```bash
 TURSO_DATABASE_URL=libsql://your-database.turso.io
 TURSO_AUTH_TOKEN=your-token
-BMARK_SYNC_KEY=your-optional-passphrase
+BMARK_TUI_SYNC_KEY=your-optional-passphrase
 ```
 
 Then preview and run a sync:
 
 ```bash
-bmark sync --dry-run
-bmark sync
+bmark-tui sync --dry-run
+bmark-tui sync
 ```
 
-- `bmark sync --dry-run` checks what would change without writing anything to
-  your local database or the remote database.
-- `bmark sync` merges changes from both sides. If two devices changed the same
-  bookmark, the most recently updated version wins, and the higher visit count
-  is kept. Deletions are synced too.
-- `bmark rm` marks a bookmark as deleted so the deletion reaches your other
-  devices. `bmark purge` permanently removes those deleted entries. If Turso
-  is configured, purge cleans the remote first, then the local database.
+- `bmark-tui sync --dry-run` checks what would change without writing anything
+  to your local database or the remote database.
+- `bmark-tui sync` merges changes from both sides. If two devices changed the
+  same bookmark, the most recently updated version wins, and the higher visit
+  count is kept. Deletions are synced too.
+- `bmark-tui rm` marks a bookmark as deleted so the deletion reaches your
+  other devices. `bmark-tui purge` permanently removes those deleted entries.
+  If Turso is configured, purge cleans the remote first, then the local
+  database.
 - If you turn on encryption after some bookmarks were already stored remotely
   in plain text, the next sync encrypts them.
 
 ### Encryption and privacy
 
-When `BMARK_SYNC_KEY` is set, `bmark` encrypts bookmark URLs and tags before
-sending them to Turso. Your passphrase is never sent to the server.
+When `BMARK_TUI_SYNC_KEY` is set, `bmark-tui` encrypts bookmark URLs and tags
+before sending them to Turso. Your passphrase is never sent to the server.
 
-The encryption format matches the Elixir version of `bmark`, so both versions
-can read the same encrypted remote database when given the same passphrase.
-Under the hood, it uses AES-256-GCM and an Argon2id-derived key.
+The encryption format matches the Elixir version of `bmark`, including the
+original key derivation details. That means both tools can read the same
+encrypted remote database when they use the same passphrase and remote URL.
+Use `BMARK_TUI_SYNC_KEY` for `bmark-tui` and `BMARK_SYNC_KEY` for Elixir
+`bmark`. Under the hood, it uses AES-256-GCM and an Argon2id-derived key.
 
 What stays private and what does not:
 
@@ -365,8 +376,8 @@ What stays private and what does not:
 
 Important:
 
-- If you lose `BMARK_SYNC_KEY`, encrypted URLs and tags in the remote database
-  cannot be recovered. There is no recovery key or backdoor.
+- If you lose `BMARK_TUI_SYNC_KEY`, encrypted URLs and tags in the remote
+  database cannot be recovered. There is no recovery key or backdoor.
 - You cannot change the passphrase in place. Switching to a new passphrase
   requires a new remote database or a separate migration.
 - A wrong passphrase or tampered remote data fails to decrypt and returns an
@@ -377,13 +388,13 @@ problem.
 
 ## Backup, export, and import
 
-- `bmark export <file>` writes all bookmarks to a JSON file and overwrites the
-  file if it already exists.
-- `bmark backup --dir <folder>` writes the same kind of file with a timestamped
-  name such as `bmark-backup-20261224-100000.json` (UTC time). The default
-  folder is `backups`.
-- `bmark import <file>` accepts either a JSON array of bookmarks or an object
-  with a `links` array, including files created by `export` or `backup`.
+- `bmark-tui export <file>` writes all bookmarks to a JSON file and overwrites
+  the file if it already exists.
+- `bmark-tui backup --dir <folder>` writes the same kind of file with a
+  timestamped name such as `bmark-tui-backup-20261224-100000.json` (UTC time).
+  The default folder is `backups`.
+- `bmark-tui import <file>` accepts either a JSON array of bookmarks or an
+  object with a `links` array, including files created by `export` or `backup`.
 
 Import modes:
 
@@ -397,27 +408,44 @@ does not leave a half-finished import.
 
 ## Migrating from the Elixir version
 
-This version is designed so you can switch without re-exporting your data. It
-uses the same default database location, database layout, backup/export format,
-Turso sync format, and encryption format as the Elixir version.
+`bmark-tui` can read data written by the Elixir version of `bmark`, and both
+tools can share the same Turso remote database. Because `bmark-tui` uses its
+own command name, database path, and environment variables, you need to point
+it at your existing data and rename the passphrase variable once.
 
 Basic steps:
 
-1. **Back up first.** While `bmark` is not running, run the Elixir version's
+1. **Back up first.** While the Elixir version is not running, run
    `mix bmark backup` and copy your database file.
-2. **Install the new binary** and check that it can read your data:
-   `bmark list`, `bmark get <alias>`, and `bmark export check.json`.
-3. **Check sync without changing anything:** `bmark sync --dry-run`.
-4. **Stop using `mix bmark`** and start using `bmark`. Do not run the Elixir
-   and Go versions against the same database file at the same time.
-5. **Run a real sync** when you are ready: `bmark sync`. If you use
+2. **Choose where `bmark-tui` will keep its database.**
+   - Recommended: copy the old database to the new default location
+     `~/.config/bmark-tui/database.sqlite3` while the Elixir version is
+     stopped. This keeps the original file untouched as a backup.
+   - Or keep the old file where it is and pass
+     `bmark-tui --db ~/.config/bmark/database.sqlite3` (or set
+     `BMARK_TUI_DB_PATH`). Do not run both tools as writers on the same file at
+     the same time.
+3. **Update your environment for sync.** Set `TURSO_DATABASE_URL` and
+   `TURSO_AUTH_TOKEN` as before, and copy the old `BMARK_SYNC_KEY` value into
+   `BMARK_TUI_SYNC_KEY`. The old variable name is not read by `bmark-tui`.
+4. **Install the new binary** and check that it can read your data:
+   `bmark-tui list`, `bmark-tui get <alias>`, and
+   `bmark-tui export check.json`.
+5. **Check sync without changing anything:** `bmark-tui sync --dry-run`.
+6. **Stop using `mix bmark`** and start using `bmark-tui`. Update shell aliases,
+   wrappers, and fish completion. Do not run both versions as writers on the
+   same database file at the same time.
+7. **Run a real sync** when you are ready: `bmark-tui sync`. If you use
    encryption, confirm another device using the same passphrase can still read
    your bookmarks.
 
-If you need to go back, stop using the Go binary and run the Elixir version
-again. It can read the database written by the Go version. Only restore your
-pre-migration copy if you suspect the database is damaged, because restoring
-it discards changes made after you switched.
+If you need to go back, stop using `bmark-tui` and run the Elixir version
+again. It can read the database written by `bmark-tui`; use the same passphrase
+in `BMARK_SYNC_KEY`. If you copied the old database to the new default path
+and want Elixir to see changes made by `bmark-tui`, copy the new database back
+to `~/.config/bmark/database.sqlite3` while both tools are stopped. Only restore
+your pre-migration backup if you suspect the database is damaged, because
+restoring it discards changes made after you switched.
 
 For the full checklist, including rollback details, see
 [`MIGRATION.md`](MIGRATION.md).
@@ -426,17 +454,21 @@ For the full checklist, including rollback details, see
 
 Most behavior is the same, but there are a few intentional changes:
 
-- The binary is called `bmark` instead of `mix bmark`. Help text and restore
-  hints use `bmark`.
-- There is a new `tui` command, and running `bmark` with no arguments opens
-  the terminal UI when you are in an interactive terminal.
+- The binary is named `bmark-tui` instead of `mix bmark`. It uses
+  `~/.config/bmark-tui/database.sqlite3`, `BMARK_TUI_DB_PATH`,
+  `BMARK_TUI_SYNC_KEY`, and the `bmark-tui-backup-` filename prefix. Old
+  Elixir defaults are not read automatically, so the two tools can coexist.
+- Existing databases, exports, and encrypted remotes remain compatible when
+  opened explicitly, copied, imported, or synced with the same passphrase.
+- There is a new `tui` command, and running `bmark-tui` with no arguments
+  opens the terminal UI when you are in an interactive terminal.
 - `--db` and `--version` are available.
 - `sync --dry-run` and `purge --dry-run` never create or change remote
   database structure.
 - If you enable encryption while plain-text bookmarks already exist remotely,
   they are encrypted on the next sync.
-- `bmark get --json --copy` keeps JSON output clean by writing the clipboard
-  message to standard error.
+- `bmark-tui get --json --copy` keeps JSON output clean by writing the
+  clipboard message to standard error.
 - Restore hints are properly quoted for your shell, and wildcard characters in
   filters are treated as literal text.
 - Malformed import entries and unexpected sync data produce clean errors
@@ -446,15 +478,15 @@ Most behavior is the same, but there are a few intentional changes:
 - The terminal UI lets you clear tags in the edit form, has mouse support
   disabled, uses list-style search matching, and allows export to overwrite
   files without an extra prompt.
-- Fish completion includes both the old `mix bmark` commands and the new
-  `bmark` commands during the transition.
+- Fish completion emits only the `bmark-tui` command surface, with no legacy
+  `mix bmark` entries.
 
 See [`CHANGELOG.md`](CHANGELOG.md) for the full list.
 
 ## Troubleshooting
 
-**`bmark tui requires an interactive terminal`**  
-Run `bmark` from a normal terminal, not from a pipe, script, or CI job.
+**`bmark-tui tui requires an interactive terminal`**  
+Run `bmark-tui` from a normal terminal, not from a pipe, script, or CI job.
 
 **`Terminal too small (need at least 50x10)`**  
 Make your terminal window larger. The UI updates when you resize it.
@@ -465,9 +497,10 @@ available to the process (check `.env`, `.env.local`, and your shell
 environment).
 
 **Sync reports an encrypted remote or wrong passphrase**  
-Set `BMARK_SYNC_KEY` to the passphrase used when the remote database was
+Set `BMARK_TUI_SYNC_KEY` to the passphrase used when the remote database was
 encrypted. If the key is wrong, decryption fails; check for typos or extra
-spaces.
+spaces. If you migrated from Elixir `bmark`, copy the old `BMARK_SYNC_KEY` value
+into `BMARK_TUI_SYNC_KEY`.
 
 **Sync returns HTTP 401 or 403**  
 Your Turso token is missing, expired, or does not have permission. Create a new
@@ -478,13 +511,13 @@ Check the remote URL, your network connection, and any details included in the
 error message. `libsql://` URLs are converted to `https://` automatically.
 
 **Opening a link or copying to the clipboard fails**  
-`bmark` uses your system's browser and clipboard tools (`xdg-open`, `open`,
+`bmark-tui` uses your system's browser and clipboard tools (`xdg-open`, `open`,
 Windows launchers, `wl-copy`/`xclip`, `pbcopy`, `clip`). On a headless machine
 or over SSH, install the needed helper or expect an error message. The program
 will not crash.
 
 **The terminal looks strange after closing the UI**  
-`bmark` restores the terminal when it exits normally, on `ctrl+c`, and on
+`bmark-tui` restores the terminal when it exits normally, on `ctrl+c`, and on
 errors. If the process was killed from outside, run `reset` or open a new
 terminal window.
 
@@ -496,7 +529,7 @@ Elixir and Go versions as writers on the same database file at the same time.
 Downloaded binaries are not signed. Try:
 
 ```bash
-xattr -d com.apple.quarantine ./bmark
+xattr -d com.apple.quarantine ./bmark-tui
 ```
 
 ## Shell completion
@@ -504,11 +537,11 @@ xattr -d com.apple.quarantine ./bmark
 Generate fish completions with:
 
 ```fish
-bmark completion fish > ~/.config/fish/completions/bmark.fish
+bmark-tui completion fish > ~/.config/fish/completions/bmark-tui.fish
 ```
 
-The generated script currently supports both `bmark` and the old `mix bmark`
-commands so you can switch over gradually.
+The generated script completes only `bmark-tui` commands and flags. It does
+not include the old `mix bmark` commands.
 
 ## More documentation
 
@@ -522,7 +555,7 @@ commands so you can switch over gradually.
 If you want to build or contribute:
 
 ```bash
-make build             # build a static binary at bin/bmark
+make build             # build a static binary at bin/bmark-tui
 make test              # run the test suite
 make test-race         # run tests with the race detector
 make smoke             # run binary smoke tests

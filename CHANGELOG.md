@@ -1,12 +1,14 @@
 # Changelog
 
-All notable changes to the Go port of `bmark` are documented here.
+All notable changes to `bmark-tui` are documented here.
 
 ## [v1.0.0] — Unreleased (Go port)
 
-Initial complete Go port of the Elixir `bmark` bookmark manager with an
-interactive terminal UI, preserving CLI output, SQLite schema/migrations, JSON
-formats, Turso sync protocol, and client-side encryption compatibility.
+Initial complete Go port of the Elixir `bmark` bookmark manager, packaged as
+`bmark-tui` with an interactive terminal UI. It preserves data-format
+compatibility (SQLite schema/migrations, JSON formats, Turso sync protocol,
+and client-side encryption) while using its own command name, default paths,
+and environment variables so it can coexist with the Elixir version.
 
 ### Added
 
@@ -14,8 +16,9 @@ formats, Turso sync protocol, and client-side encryption compatibility.
   `rm` (soft/force), `list` (prefix/tag/search/top/sort/json), `tags`,
   `export`, `import` (skip/upsert/dry-run), `backup`, `sync` (dry-run),
   `purge` (dry-run), `help`, `completion fish`, and `tui`.
-- Global `--db <path>` and `--version` flags; default DB path remains
-  `~/.config/bmark/database.sqlite3` on every OS.
+- Global `--db <path>` and `--version` flags; default DB path is
+  `~/.config/bmark-tui/database.sqlite3` on every OS, separate from Elixir
+  `bmark`; `BMARK_TUI_DB_PATH` overrides it.
 - `.env` / `.env.local` loading with precedence `.env` < `.env.local` <
   process environment.
 - SQLite storage using Ecto-compatible schema and migrations
@@ -25,7 +28,10 @@ formats, Turso sync protocol, and client-side encryption compatibility.
   schema inspection, legacy cleartext re-encryption, and remote/local tombstone
   purge.
 - Optional AES-256-GCM field encryption (`bm1:` envelopes) with Argon2id key
-  derivation compatible with the Elixir implementation.
+  derivation compatible with the Elixir implementation (including the original
+  `bmark.turso.sync/v1` salt so existing encrypted remotes still work).
+- Timestamped backups use the `bmark-tui-backup-YYYYMMDD-HHMMSS.json` filename
+  prefix.
 - Bubble Tea v2 / Bubbles v2 / Lip Gloss v2 TUI: list, detail, debounced
   search, prefix/tag filters, sort cycle, add/edit forms, delete confirmation,
   open/copy, sync/purge modals with streaming progress and cancellation,
@@ -45,10 +51,14 @@ formats, Turso sync protocol, and client-side encryption compatibility.
 
 ### Intentional fixes and deviations from Elixir
 
-- Binary is named `bmark`; usage/help/restore hints use `bmark` instead of
-  `mix bmark`. Fish completion currently emits both legacy `mix bmark` and
-  direct `bmark` blocks during transition.
-- Added `tui` command, bare `bmark` TUI launch on TTY (help + exit 1 on
+- Binary and command are named `bmark-tui`; usage/help/restore hints use
+  `bmark-tui`. Default database path is `~/.config/bmark-tui/database.sqlite3`,
+  env vars are `BMARK_TUI_DB_PATH` and `BMARK_TUI_SYNC_KEY`, and backups use the
+  `bmark-tui-backup-` prefix. Old Elixir defaults are not read automatically;
+  existing data remains usable via `--db`, a copied database, or import.
+- Fish completion emits only the direct `bmark-tui` command surface (no legacy
+  `mix bmark` block).
+- Added `tui` command, bare `bmark-tui` TUI launch on TTY (help + exit 1 on
   non-TTY), `--db`, and `--version`.
 - `sync --dry-run` and `purge --dry-run` use read-only remote schema
   inspection and perform no remote or local writes.
@@ -83,17 +93,19 @@ formats, Turso sync protocol, and client-side encryption compatibility.
 - Do not run the Elixir and Go writers concurrently against the same database
   file. Stop one before switching.
 - Neither implementation supports changing the remote passphrase in place;
-  the remote is unreadable without the original `BMARK_SYNC_KEY`.
+  the remote is unreadable without the original passphrase. Use
+  `BMARK_TUI_SYNC_KEY` for `bmark-tui` and `BMARK_SYNC_KEY` for Elixir `bmark`
+  with the same value when sharing an encrypted remote.
 
 ### Known limitations
 
 - Mouse support is intentionally disabled in v1.
-- `bmark tui` requires an interactive terminal and at least 50×10 cells.
+- `bmark-tui tui` requires an interactive terminal and at least 50×10 cells.
 - Shell completion is fish-only.
 - Full manual terminal smoke matrix (macOS/Windows terminals, tmux) and live
   remote/Elixir-peer cutover validation are deferred to release hardware and
   recorded in the release checklist.
 - macOS release binaries are not code-signed/notarized; users may need
-  `xattr -d com.apple.quarantine` after downloading.
+  `xattr -d com.apple.quarantine ./bmark-tui` after downloading.
 - TUI key remapping/config file and additional package manager channels are
   future work.
