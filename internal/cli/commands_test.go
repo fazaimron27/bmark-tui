@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/fazaimron27/bmark-tui/internal/errs"
+	"github.com/fazaimron27/bmark-tui/internal/errtext"
 	"github.com/fazaimron27/bmark-tui/internal/platform"
 	"github.com/fazaimron27/bmark-tui/internal/purge"
 	"github.com/fazaimron27/bmark-tui/internal/store"
@@ -696,6 +697,7 @@ func TestRmCommand(t *testing.T) {
 
 		result := h.run("rm", "--force", "tmp")
 		want := "Force-removed alias: tmp\n" +
+			errtext.ForceDeleteWarning + "\n" +
 			"Restore with: bmark-tui add 'tmp' 'https://example.com' --tags 'dev'\n"
 		assertResult(t, result, 0, want, "")
 		if h.countTombstones() != 0 {
@@ -712,6 +714,7 @@ func TestRmCommand(t *testing.T) {
 
 		result := h.run("rm", "--force", "tmp")
 		want := "Force-removed alias: tmp\n" +
+			errtext.ForceDeleteWarning + "\n" +
 			"Restore with: bmark-tui add <short_alias> <original_url>\n"
 		assertResult(t, result, 0, want, "")
 		if h.countTombstones() != 0 {

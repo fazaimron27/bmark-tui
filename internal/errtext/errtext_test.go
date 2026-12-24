@@ -156,6 +156,7 @@ func TestActionMessages(t *testing.T) {
 		{"not found", NotFound("gh"), "No link found for alias: gh"},
 		{"remove soft", RemoveSuccess("gh", false), "Removed alias: gh"},
 		{"remove force", RemoveSuccess("gh", true), "Force-removed alias: gh"},
+		{"force delete warning", ForceDeleteWarning, "Warning: force delete only removes the local row; a remote copy can reappear on the next sync. Use soft delete (without --force) to delete across devices."},
 		{"remove err", RemoveError(boom), "Failed to remove link: boom"},
 		{"open ok", OpenSuccess("gh", "https://github.com"), "Opened gh -> https://github.com"},
 		{"open err", OpenError(boom), "Failed to open link: boom"},

@@ -101,7 +101,7 @@ var Commands = []CommandSpec{
 		Usage:    []string{"rm [--force] <short_alias>"},
 		Complete: "alias",
 		Flags: []FlagSpec{
-			{Key: "force", Long: "force", Short: "f", Type: FlagBoolean, Desc: "Hard-delete now (no tombstone)"},
+			{Key: "force", Long: "force", Short: "f", Type: FlagBoolean, Desc: "Hard-delete locally (no tombstone; remote copy can reappear on sync)"},
 		},
 	},
 	{

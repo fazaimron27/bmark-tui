@@ -182,7 +182,7 @@ Short aliases are shown in parentheses.
 | `edit` (`e`) | `bmark-tui edit <short_alias> [--url <url>] [--tags <tags>] [--rename <new_alias>]` — change a bookmark. At least one flag is required. Short flags: `-u`, `-T`, `-r`. |
 | `get` (`g`) | `bmark-tui get <short_alias> [--json] [--copy]` — print the URL, print the bookmark as JSON, or copy the URL to the clipboard. Short flags: `-j`, `-c`. |
 | `open` (`o`) | `bmark-tui open [--incognito] <short_alias>` or `bmark-tui open [--incognito] --search <text>` — open a bookmark in your browser. With `--search`, if several bookmarks match, you choose one from a numbered list. Short flags: `-i`, `-s`. |
-| `rm` (`r`, `del`, `delete`) | `bmark-tui rm [--force] <short_alias>` — remove a bookmark. By default it is a soft delete, which syncs to your other devices. `--force` deletes it permanently right away. Short flag: `-f`. |
+| `rm` (`r`, `del`, `delete`) | `bmark-tui rm [--force] <short_alias>` — remove a bookmark. By default it is a soft delete, which syncs to your other devices. `--force` hard-deletes the local row without a tombstone, so if sync is configured, a copy on the remote can reappear on the next sync; use soft delete to remove across devices. Short flag: `-f`. |
 | `list` (`ls`) | `bmark-tui list [--prefix <text>] [--tag <tag>] [--search <text>] [--top <count>] [--sort <field>] [--json]` — list bookmarks. Filters can be combined. `--sort` accepts `alias`, `visits`, `recent`, or `created`. Short flags: `-p`, `-T`, `-s`, `-t`, `-S`, `-j`. |
 | `tags` (`tg`) | `bmark-tui tags [--json]` — list tags and how many bookmarks use each one. Short flag: `-j`. |
 | `export` (`ex`) | `bmark-tui export <file_path>` — save all bookmarks to a JSON file. An existing file is overwritten. |

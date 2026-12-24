@@ -251,6 +251,9 @@ func (a *app) rm(ctx context.Context, opts rmOptions) error {
 	}
 
 	_, _ = fmt.Fprintln(a.stdout, errtext.RemoveSuccess(opts.shortAlias, opts.force))
+	if opts.force {
+		_, _ = fmt.Fprintln(a.stdout, errtext.ForceDeleteWarning)
+	}
 	_, _ = fmt.Fprintln(a.stdout, errtext.RestoreHint(existing, a.goos()))
 	return nil
 }

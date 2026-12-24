@@ -93,7 +93,7 @@ complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand get g' -l copy -
 complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand open o' -l incognito -s i -d 'Open in incognito mode'
 complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand open o' -l search -s s -r -d 'Search text'
 
-complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand rm r del delete' -l force -s f -d 'Hard-delete now (no tombstone)'
+complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand rm r del delete' -l force -s f -d 'Hard-delete locally (no tombstone; remote copy can reappear on sync)'
 
 complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand list ls' -l prefix -s p -r -d 'Alias prefix filter'
 complete -c bmark-tui -n '__fish_bmark_tui_direct_is_subcommand list ls' -l top -s t -r -d 'Show top N by visits'

@@ -68,6 +68,10 @@ func RemoveSuccess(alias string, force bool) string {
 	return fmt.Sprintf("Removed alias: %s", alias)
 }
 
+// ForceDeleteWarning explains that a force delete is local-only and can be
+// undone by a later sync when the remote still has a live copy.
+const ForceDeleteWarning = "Warning: force delete only removes the local row; a remote copy can reappear on the next sync. Use soft delete (without --force) to delete across devices."
+
 // RemoveError formats a failed delete result.
 func RemoveError(err error) string {
 	return fmt.Sprintf("Failed to remove link: %v", err)
