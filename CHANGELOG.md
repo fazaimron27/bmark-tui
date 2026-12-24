@@ -2,7 +2,7 @@
 
 All notable changes to `bmark-tui` are documented here.
 
-## [Unreleased]
+## [v0.3.1] — 2026-12-24
 
 ### Fixed
 
