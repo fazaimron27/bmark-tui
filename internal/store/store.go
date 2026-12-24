@@ -11,7 +11,7 @@ import (
 	"time"
 
 	// Register the pure-Go SQLite database/sql driver.
-	_ "modernc.org/sqlite"
+	sqlite "modernc.org/sqlite"
 
 	"github.com/fazaimron27/bmark-tui/internal/errs"
 )
@@ -65,7 +65,10 @@ func Open(path string, opts ...Option) (*Store, error) {
 	db.SetMaxOpenConns(1)
 	db.SetMaxIdleConns(1)
 
-	if err := db.PingContext(context.Background()); err != nil {
+	ctx := context.Background()
+	if err := retryBusy(ctx, func() error {
+		return db.PingContext(ctx)
+	}); err != nil {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping sqlite: %w", err)
 	}
@@ -75,7 +78,13 @@ func Open(path string, opts ...Option) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
-	if err := s.Migrate(context.Background()); err != nil {
+	if err := retryBusy(ctx, func() error {
+		return ensureWAL(ctx, db)
+	}); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	if err := s.Migrate(ctx); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
@@ -84,6 +93,58 @@ func Open(path string, opts ...Option) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// ensureWAL switches a newly created or legacy rollback-journal database to
+// WAL mode. WAL is persistent, so this only executes a mode change when needed;
+// concurrent openers can still race while switching, which retryBusy handles.
+func ensureWAL(ctx context.Context, db *sql.DB) error {
+	var mode string
+	if err := db.QueryRowContext(ctx, `PRAGMA journal_mode`).Scan(&mode); err != nil {
+		return fmt.Errorf("read journal mode: %w", err)
+	}
+	if strings.EqualFold(mode, "wal") {
+		return nil
+	}
+	if _, err := db.ExecContext(ctx, `PRAGMA journal_mode=WAL`); err != nil {
+		return fmt.Errorf("enable WAL: %w", err)
+	}
+	return nil
+}
+
+// retryBusy retries SQLITE_BUSY failures with bounded exponential backoff.
+// SQLite does not always invoke the busy handler for journal_mode transitions,
+// so concurrent Open calls can briefly see SQLITE_BUSY even with busy_timeout.
+func retryBusy(ctx context.Context, fn func() error) error {
+	const (
+		maxAttempts = 40
+		maxDelay    = 200 * time.Millisecond
+	)
+	delay := 10 * time.Millisecond
+	for attempt := 0; ; attempt++ {
+		err := fn()
+		if err == nil || !isSQLiteBusy(err) || attempt == maxAttempts-1 {
+			return err
+		}
+		timer := time.NewTimer(delay)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return ctx.Err()
+		case <-timer.C:
+		}
+		if delay < maxDelay {
+			delay *= 2
+			if delay > maxDelay {
+				delay = maxDelay
+			}
+		}
+	}
+}
+
+func isSQLiteBusy(err error) bool {
+	var sqliteErr *sqlite.Error
+	return errors.As(err, &sqliteErr) && sqliteErr.Code() == 5 // SQLITE_BUSY
 }
 
 func restrictDatabasePermissions(path string) error {
@@ -109,7 +170,7 @@ func dsnForPath(path string) string {
 	// _txlock=immediate makes BeginTx acquire the write lock up front. This
 	// serializes concurrent migrators so the re-check inside each migration
 	// transaction observes committed work instead of racing on DDL.
-	return "file:" + escaped + "?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	return "file:" + escaped + "?_txlock=immediate&_pragma=busy_timeout(5000)"
 }
 
 // Close closes the underlying database connection.
