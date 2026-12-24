@@ -2,6 +2,14 @@
 
 All notable changes to `bmark-tui` are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- `go install` builds now report the module version from Go build info instead
+  of falling back to `dev` when ldflags metadata is absent; unavailable commit
+  and build date fields are omitted.
+
 ## [v0.1.0] — 2026-12-24 (Go port)
 
 Initial complete Go port of the Elixir `bmark` bookmark manager, packaged as
