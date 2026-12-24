@@ -2,7 +2,7 @@
 
 All notable changes to `bmark-tui` are documented here.
 
-## [v1.0.0] — Unreleased (Go port)
+## [v0.1.0] — 2026-12-24 (Go port)
 
 Initial complete Go port of the Elixir `bmark` bookmark manager, packaged as
 `bmark-tui` with an interactive terminal UI. It preserves data-format
@@ -99,7 +99,7 @@ and environment variables so it can coexist with the Elixir version.
 
 ### Known limitations
 
-- Mouse support is intentionally disabled in v1.
+- Mouse support is intentionally disabled in v0.1.0.
 - `bmark-tui tui` requires an interactive terminal and at least 50×10 cells.
 - Shell completion is fish-only.
 - Full manual terminal smoke matrix (macOS/Windows terminals, tmux) and live

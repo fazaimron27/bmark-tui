@@ -5,7 +5,7 @@ import "fmt"
 
 // Build metadata. Override with:
 //
-//	-ldflags "-X github.com/fazaimron27/bmark-tui/internal/version.Version=v1.0.0 ..."
+//	-ldflags "-X github.com/fazaimron27/bmark-tui/internal/version.Version=v0.1.0 ..."
 var (
 	Version = "dev"
 	Commit  = "none"

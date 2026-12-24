@@ -29,9 +29,9 @@ version without sharing files or settings by accident.
 
 Download the archive for your system from the GitHub Releases page:
 
-- Linux: `bmark-tui_<version>_Linux_x86_64.tar.gz` or `..._Linux_arm64.tar.gz`
-- macOS: `bmark-tui_<version>_Darwin_x86_64.tar.gz` or `..._Darwin_arm64.tar.gz`
-- Windows: `bmark-tui_<version>_Windows_x86_64.zip` or `..._Windows_arm64.zip`
+- Linux: `bmark-tui_<version>_linux_amd64.tar.gz` or `..._linux_arm64.tar.gz`
+- macOS: `bmark-tui_<version>_darwin_amd64.tar.gz` or `..._darwin_arm64.tar.gz`
+- Windows: `bmark-tui_<version>_windows_amd64.zip` or `..._windows_arm64.zip`
 
 Each release also includes `checksums.txt` so you can verify your download.
 
@@ -47,7 +47,7 @@ On Windows, compare the output of this command with the matching line in
 `checksums.txt`:
 
 ```powershell
-Get-FileHash .\bmark-tui_<version>_Windows_x86_64.zip -Algorithm SHA256
+Get-FileHash .\bmark-tui_<version>_windows_amd64.zip -Algorithm SHA256
 ```
 
 Extract the archive, then put `bmark-tui` (or `bmark-tui.exe` on Windows)

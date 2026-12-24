@@ -2,7 +2,7 @@
 
 Thanks for helping improve `bmark-tui`. This repository is the Go
 implementation of the Elixir `bmark` bookmark manager; the Elixir implementation
-(pinned commit `01b1e928119ddba5ea57aeb811b3cfac172b06b4` for v1) is the
+(pinned commit `01b1e928119ddba5ea57aeb811b3cfac172b06b4` for v0.1) is the
 data-format compatibility oracle. `bmark-tui` intentionally uses its own
 command name, default database path, and environment variables so it does not
 collide with the Elixir installation.

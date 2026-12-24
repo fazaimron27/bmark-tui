@@ -37,4 +37,4 @@ sync tokens, passphrases, or personal bookmarks in reports or fixtures.
 
 ## Supported versions
 
-Security fixes are provided for the latest v1.x release.
+Security fixes are provided for the latest 0.x release.

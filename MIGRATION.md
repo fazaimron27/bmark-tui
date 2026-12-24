@@ -153,7 +153,7 @@ the Elixir implementation.
 
 ## 8. Rollback
 
-Rollback is low-risk because v1 keeps the same SQLite schema, timestamp
+Rollback is low-risk because v0.1 keeps the same SQLite schema, timestamp
 format, remote schema, merge rules, and crypto envelope/key derivation.
 
 1. Stop running `bmark-tui`.
@@ -190,7 +190,7 @@ format, remote schema, merge rules, and crypto envelope/key derivation.
 ### Rollback caveats
 
 - Future Go schema migrations may not be understood by older Elixir versions;
-  v1 adds none. Restore from backup before rolling back across future
+  v0.1 adds none. Restore from backup before rolling back across future
   migrations.
 - Shell completion and restore hints differ (`bmark-tui` vs `mix bmark`); keep
   both surfaces during a transition if needed.
