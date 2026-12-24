@@ -1240,6 +1240,26 @@ func TestSyncCommand(t *testing.T) {
 		}
 	})
 
+	t.Run("open store failure reports once", func(t *testing.T) {
+		h := newCLIHarness(t)
+		h.dbPath = t.TempDir()
+		h.syncRunner = sync.RunnerFunc(func(_ context.Context, opts sync.Options) (sync.Result, error) {
+			opts.OnProgress("Connecting to remote...")
+			_, err := opts.OpenStore()
+			return sync.Result{}, err
+		})
+		result := h.run("sync")
+		if result.Code != 1 {
+			t.Fatalf("exit code = %d, want 1 (stdout=%q stderr=%q)", result.Code, result.Stdout, result.Stderr)
+		}
+		if strings.Count(result.Stdout, "Failed to open database:") != 1 {
+			t.Fatalf("stdout should report database open failure once: %q", result.Stdout)
+		}
+		if strings.Contains(result.Stdout, "Failed to sync:") {
+			t.Fatalf("stdout duplicated the sync failure: %q", result.Stdout)
+		}
+	})
+
 	t.Run("default runner is not configured", func(t *testing.T) {
 		h := newCLIHarness(t)
 		result := h.run("sync")

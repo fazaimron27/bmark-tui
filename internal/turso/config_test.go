@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	runtimeconfig "github.com/fazaimron27/bmark-tui/internal/config"
@@ -208,6 +209,56 @@ func TestResolve(t *testing.T) {
 			t.Fatalf("Resolve() error = %v, want ErrNotConfigured", err)
 		}
 	})
+}
+
+func TestResolveRejectsCleartextRemoteHTTP(t *testing.T) {
+	clearTursoEnv(t)
+	t.Setenv("TURSO_DATABASE_URL", "http://example.com")
+	t.Setenv("TURSO_AUTH_TOKEN", "secret-token")
+	_, err := Resolve(runtimeconfig.Config{})
+	if err == nil {
+		t.Fatal("Resolve() error = nil, want cleartext HTTP rejection")
+	}
+	if !strings.Contains(err.Error(), "insecure TURSO_DATABASE_URL") {
+		t.Fatalf("Resolve() error = %v, want insecure URL message", err)
+	}
+	if strings.Contains(err.Error(), "secret-token") {
+		t.Fatalf("Resolve() error leaked token: %v", err)
+	}
+
+	for _, raw := range []string{"http://example.com", "HTTP://db.turso.io:8080", "http://user:pass@example.com"} {
+		t.Setenv("TURSO_DATABASE_URL", raw)
+		if _, err := Resolve(runtimeconfig.Config{}); err == nil {
+			t.Errorf("Resolve(%q) error = nil, want rejection", raw)
+		}
+	}
+}
+
+func TestResolveAllowsLoopbackAndEncryptedURLs(t *testing.T) {
+	tests := []struct {
+		raw  string
+		want string
+	}{
+		{"http://127.0.0.1:8080", "http://127.0.0.1:8080"},
+		{"http://localhost:8080", "http://localhost:8080"},
+		{"http://[::1]:8080", "http://[::1]:8080"},
+		{"https://db.turso.io", "https://db.turso.io"},
+		{"libsql://db.turso.io", "https://db.turso.io"},
+	}
+	for _, tt := range tests {
+		t.Run(tt.raw, func(t *testing.T) {
+			clearTursoEnv(t)
+			t.Setenv("TURSO_DATABASE_URL", tt.raw)
+			t.Setenv("TURSO_AUTH_TOKEN", "tok")
+			cfg, err := Resolve(runtimeconfig.Config{})
+			if err != nil {
+				t.Fatalf("Resolve(%q) error = %v", tt.raw, err)
+			}
+			if cfg.URL != tt.want {
+				t.Fatalf("Resolve(%q) URL = %q, want %q", tt.raw, cfg.URL, tt.want)
+			}
+		})
+	}
 }
 
 func TestCryptoFixture(t *testing.T) {

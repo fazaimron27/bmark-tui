@@ -44,7 +44,7 @@ func Open(path string, opts ...Option) (*Store, error) {
 	}
 
 	if dir := filepath.Dir(path); dir != "." && dir != "" {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
 			return nil, fmt.Errorf("create database directory: %w", err)
 		}
 	}
@@ -69,11 +69,34 @@ func Open(path string, opts ...Option) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("ping sqlite: %w", err)
 	}
+	// Restrict the database before migrations create WAL/SHM sidecars so
+	// SQLite inherits the 0600 mode for files it creates later.
+	if err := restrictDatabasePermissions(path); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	if err := s.Migrate(context.Background()); err != nil {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := restrictDatabasePermissions(path); err != nil {
+		_ = db.Close()
+		return nil, err
+	}
 	return s, nil
+}
+
+func restrictDatabasePermissions(path string) error {
+	if err := os.Chmod(path, 0o600); err != nil {
+		return fmt.Errorf("restrict database permissions: %w", err)
+	}
+	for _, suffix := range []string{"-wal", "-shm"} {
+		sidecar := path + suffix
+		if err := os.Chmod(sidecar, 0o600); err != nil && !errors.Is(err, os.ErrNotExist) {
+			return fmt.Errorf("restrict database permissions: %w", err)
+		}
+	}
+	return nil
 }
 
 func dsnForPath(path string) string {
@@ -83,7 +106,10 @@ func dsnForPath(path string) string {
 		"#", "%23",
 		" ", "%20",
 	).Replace(filepath.ToSlash(path))
-	return "file:" + escaped + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
+	// _txlock=immediate makes BeginTx acquire the write lock up front. This
+	// serializes concurrent migrators so the re-check inside each migration
+	// transaction observes committed work instead of racing on DDL.
+	return "file:" + escaped + "?_txlock=immediate&_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"
 }
 
 // Close closes the underlying database connection.

@@ -5,7 +5,7 @@ GORELEASER ?= goreleaser
 .PHONY: build test test-race smoke lint fmt compat-vectors compat-verify release-snapshot
 
 build:
-	CGO_ENABLED=0 go build -trimpath -o bin/bmark-tui ./cmd/bmark-tui
+	CGO_ENABLED=0 go build -trimpath -o bmark-tui ./cmd/bmark-tui
 
 test:
 	go test ./...

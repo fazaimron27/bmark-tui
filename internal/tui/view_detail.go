@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 	"github.com/fazaimron27/bmark-tui/internal/store"
 )
 
@@ -17,8 +18,8 @@ func (m *Model) detailBody(width int) []string {
 	}
 	lines := make([]string, 0, 10)
 
-	alias := truncateDisplay(link.ShortAlias, innerW)
-	tags := link.Tags
+	alias := truncateDisplay(sanitize.Line(link.ShortAlias), innerW)
+	tags := sanitize.Line(link.Tags)
 	if tags == "" {
 		tags = "—"
 	}
@@ -36,7 +37,7 @@ func (m *Model) detailBody(width int) []string {
 	if urlWidth < 10 {
 		urlWidth = 10
 	}
-	for _, line := range wrapDisplay(link.OriginalURL, urlWidth) {
+	for _, line := range wrapDisplay(sanitize.Line(link.OriginalURL), urlWidth) {
 		lines = append(lines, "  "+line)
 	}
 

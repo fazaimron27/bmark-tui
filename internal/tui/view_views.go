@@ -5,6 +5,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 )
 
 const (
@@ -150,7 +152,7 @@ func viewEntryLine(width int, entry viewEntry, active bool, theme theme) string 
 	if leftW < 1 {
 		leftW = 1
 	}
-	line := marker + padRight(truncateDisplay(entry.label, leftW), leftW)
+	line := marker + padRight(truncateDisplay(sanitize.Line(entry.label), leftW), leftW)
 	if displayWidth(line)+1+displayWidth(right) <= width {
 		line += " " + right
 	}

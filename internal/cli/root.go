@@ -15,6 +15,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/config"
 	"github.com/fazaimron27/bmark-tui/internal/platform"
 	"github.com/fazaimron27/bmark-tui/internal/purge"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 	"github.com/fazaimron27/bmark-tui/internal/tui"
 	"github.com/fazaimron27/bmark-tui/internal/update"
@@ -163,7 +164,7 @@ func Execute(ctx context.Context, args []string, deps Deps) int {
 func (a *app) run(ctx context.Context, args []string) error {
 	rest, dbOverride, hasDB, showVersion, err := extractGlobalFlags(args)
 	if err != nil {
-		_, _ = fmt.Fprintln(a.stdout, err)
+		_, _ = fmt.Fprintln(a.stdout, sanitize.Line(err.Error()))
 		writeHelp(a.stdout)
 		return errInvalidCommand
 	}
@@ -178,7 +179,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 	if len(rest) == 0 {
 		if a.deps.IsTTY() {
 			if err := a.deps.RunTUI(ctx, a.deps.Config); err != nil {
-				_, _ = fmt.Fprintf(a.stdout, "Failed to launch TUI: %v\n", err)
+				_, _ = fmt.Fprintf(a.stdout, "Failed to launch TUI: %s\n", sanitize.Line(err.Error()))
 				return err
 			}
 			return nil
@@ -301,7 +302,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 			return errInvalidCommand
 		}
 		if err := a.deps.RunTUI(ctx, a.deps.Config); err != nil {
-			_, _ = fmt.Fprintf(a.stdout, "Failed to launch TUI: %v\n", err)
+			_, _ = fmt.Fprintf(a.stdout, "Failed to launch TUI: %s\n", sanitize.Line(err.Error()))
 			return err
 		}
 		return nil

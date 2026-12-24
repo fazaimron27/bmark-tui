@@ -54,20 +54,25 @@ type LookPathFunc func(file string) (string, error)
 type RunFunc func(ctx context.Context, name string, args ...string) (string, error)
 
 // NormalCommand returns the non-incognito browser command for goos.
+//
+// Windows uses rundll32 rather than `cmd /c start` so URL metacharacters such
+// as & and | are passed directly to the URL handler and never interpreted by
+// cmd.exe.
 func NormalCommand(url, goos string) Command {
 	switch goos {
 	case "darwin":
 		return Command{Name: "open", Args: []string{url}}
 	case "windows":
-		return Command{Name: "cmd", Args: []string{"/c", "start", "", url}}
+		return Command{Name: "rundll32", Args: []string{"url.dll,FileProtocolHandler", url}}
 	default:
 		return Command{Name: "xdg-open", Args: []string{url}}
 	}
 }
 
 // IncognitoCandidates returns the ordered private-browsing candidates for goos.
-// On Linux, each candidate is a browser binary; on macOS/Windows each uses the
-// OS launcher (`open`/`cmd`) with a candidate browser.
+// On Linux and Windows each candidate is a browser executable resolved via
+// LookPath; on macOS each uses `open -na` so Open can fall back across
+// installed browsers.
 func IncognitoCandidates(url, goos string) []Command {
 	switch goos {
 	case "linux":
@@ -89,17 +94,20 @@ func IncognitoCandidates(url, goos string) []Command {
 		}
 	case "windows":
 		return []Command{
-			{Name: "cmd", Args: []string{"/c", "start", "", "chrome", "--incognito", url}},
-			{Name: "cmd", Args: []string{"/c", "start", "", "msedge", "--inprivate", url}},
-			{Name: "cmd", Args: []string{"/c", "start", "", "brave", "--incognito", url}},
-			{Name: "cmd", Args: []string{"/c", "start", "", "firefox", "--private-window", url}},
+			{Name: "chrome", Args: []string{"--incognito", url}},
+			{Name: "msedge", Args: []string{"--inprivate", url}},
+			{Name: "brave", Args: []string{"--incognito", url}},
+			{Name: "firefox", Args: []string{"--private-window", url}},
 		}
 	default:
 		return nil
 	}
 }
 
-// IncognitoCommand resolves the incognito command for goos using lookPath.
+// IncognitoCommand resolves the first available incognito command for goos
+// using lookPath. On macOS it returns the first candidate when the `open`
+// launcher exists; Open falls back across the remaining candidates if opening
+// a particular app fails.
 func IncognitoCommand(url, goos string, lookPath LookPathFunc) (Command, error) {
 	lookPath = orDefaultLookPath(lookPath)
 	candidates := IncognitoCandidates(url, goos)
@@ -108,16 +116,15 @@ func IncognitoCommand(url, goos string, lookPath LookPathFunc) (Command, error) 
 	}
 
 	switch goos {
-	case "linux":
+	case "linux", "windows":
 		for _, candidate := range candidates {
 			if _, err := lookPath(candidate.Name); err == nil {
 				return candidate, nil
 			}
 		}
 		return Command{}, fmt.Errorf("%w: %s", ErrNoSupportedBrowser, goos)
-	case "darwin", "windows":
-		launcher := candidates[0].Name
-		if _, err := lookPath(launcher); err != nil {
+	case "darwin":
+		if _, err := lookPath(candidates[0].Name); err != nil {
 			return Command{}, fmt.Errorf("%w: %s", ErrNoSupportedBrowser, goos)
 		}
 		return candidates[0], nil
@@ -127,7 +134,7 @@ func IncognitoCommand(url, goos string, lookPath LookPathFunc) (Command, error) 
 }
 
 // DefaultOpener implements Opener using OS commands. LookPath and Run are
-// injectable for tests; zero values default to exec.LookPath and exec.CommandContext.
+// injectable for tests; zero values default to exec.LookPath and runCommand.
 type DefaultOpener struct {
 	GOOS     string
 	LookPath LookPathFunc
@@ -141,36 +148,50 @@ func (o DefaultOpener) Open(ctx context.Context, url string, incognito bool) err
 		goos = runtime.GOOS
 	}
 	lookPath := orDefaultLookPath(o.LookPath)
-
-	var (
-		cmd Command
-		err error
-	)
-	if incognito {
-		cmd, err = IncognitoCommand(url, goos, lookPath)
-		if err != nil {
-			return err
-		}
-	} else {
-		cmd = NormalCommand(url, goos)
-	}
-
-	path, err := lookPath(cmd.Name)
-	if err != nil {
-		return fmt.Errorf("%w: %s", ErrOpenerNotFound, cmd.Name)
-	}
-
 	run := o.Run
 	if run == nil {
 		run = runCommand
 	}
 
-	output, err := run(ctx, path, cmd.Args...)
-	if err != nil {
-		return fmt.Errorf("%w: %v: %s", ErrOpenerFailed, err, strings.TrimSpace(output))
+	if !incognito {
+		cmd := NormalCommand(url, goos)
+		path, err := lookPath(cmd.Name)
+		if err != nil {
+			return fmt.Errorf("%w: %s", ErrOpenerNotFound, cmd.Name)
+		}
+		output, err := run(ctx, path, cmd.Args...)
+		if err != nil {
+			return fmt.Errorf("%w: %v: %s", ErrOpenerFailed, err, strings.TrimSpace(output))
+		}
+		return nil
 	}
 
-	return nil
+	candidates := IncognitoCandidates(url, goos)
+	if len(candidates) == 0 {
+		return fmt.Errorf("%w: %s", ErrIncognitoUnsupported, goos)
+	}
+
+	found := false
+	var lastErr error
+	for _, cmd := range candidates {
+		path, err := lookPath(cmd.Name)
+		if err != nil {
+			continue
+		}
+		found = true
+		output, err := run(ctx, path, cmd.Args...)
+		if err == nil {
+			return nil
+		}
+		lastErr = fmt.Errorf("%w: %v: %s", ErrOpenerFailed, err, strings.TrimSpace(output))
+		if ctx.Err() != nil {
+			return lastErr
+		}
+	}
+	if !found {
+		return fmt.Errorf("%w: %s", ErrNoSupportedBrowser, goos)
+	}
+	return lastErr
 }
 
 func orDefaultLookPath(lookPath LookPathFunc) LookPathFunc {
@@ -178,10 +199,4 @@ func orDefaultLookPath(lookPath LookPathFunc) LookPathFunc {
 		return lookPath
 	}
 	return exec.LookPath
-}
-
-func runCommand(ctx context.Context, name string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	output, err := cmd.CombinedOutput()
-	return string(output), err
 }

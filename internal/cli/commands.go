@@ -9,12 +9,14 @@ import (
 	"runtime"
 	"strconv"
 	"strings"
+	"sync/atomic"
 
 	"github.com/fazaimron27/bmark-tui/internal/backup"
 	"github.com/fazaimron27/bmark-tui/internal/errs"
 	"github.com/fazaimron27/bmark-tui/internal/errtext"
 	"github.com/fazaimron27/bmark-tui/internal/model"
 	"github.com/fazaimron27/bmark-tui/internal/purge"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 	"github.com/fazaimron27/bmark-tui/internal/version"
@@ -105,17 +107,17 @@ func (a *app) get(ctx context.Context, opts getOptions) error {
 			_, _ = fmt.Fprintln(a.stdout, errtext.NotFound(opts.shortAlias))
 			return err
 		}
-		_, _ = fmt.Fprintf(a.stdout, "Failed to get link: %v\n", err)
+		_, _ = fmt.Fprintf(a.stdout, "Failed to get link: %s\n", sanitize.Line(err.Error()))
 		return err
 	}
 
 	if opts.json {
 		if err := renderLinkJSON(a.stdout, *link); err != nil {
-			_, _ = fmt.Fprintf(a.stdout, "Failed to render link: %v\n", err)
+			_, _ = fmt.Fprintf(a.stdout, "Failed to render link: %s\n", sanitize.Line(err.Error()))
 			return err
 		}
 	} else {
-		_, _ = fmt.Fprintln(a.stdout, link.OriginalURL)
+		_, _ = fmt.Fprintln(a.stdout, sanitize.Line(link.OriginalURL))
 	}
 
 	if opts.copy {
@@ -151,7 +153,7 @@ func (a *app) open(ctx context.Context, opts openOptions) error {
 		}
 		switch len(links) {
 		case 0:
-			_, _ = fmt.Fprintf(a.stdout, "No link found for alias or search: %s\n", opts.searchText)
+			_, _ = fmt.Fprintf(a.stdout, "No link found for alias or search: %s\n", sanitize.Line(opts.searchText))
 			return errs.ErrNotFound
 		case 1:
 			selected := links[0]
@@ -167,7 +169,7 @@ func (a *app) open(ctx context.Context, opts openOptions) error {
 		found, err := st.GetLiveByAlias(ctx, opts.alias)
 		if err != nil {
 			if errors.Is(err, errs.ErrNotFound) {
-				_, _ = fmt.Fprintf(a.stdout, "No link found for alias or search: %s\n", opts.alias)
+				_, _ = fmt.Fprintf(a.stdout, "No link found for alias or search: %s\n", sanitize.Line(opts.alias))
 				return err
 			}
 			_, _ = fmt.Fprintln(a.stdout, errtext.OpenError(err))
@@ -182,7 +184,7 @@ func (a *app) open(ctx context.Context, opts openOptions) error {
 	}
 
 	if _, err := st.IncrementVisitCount(ctx, link.ID); err != nil {
-		_, _ = fmt.Fprintf(a.stdout, "Failed to update visit count: %v\n", err)
+		_, _ = fmt.Fprintf(a.stdout, "Failed to update visit count: %s\n", sanitize.Line(err.Error()))
 		return err
 	}
 
@@ -191,9 +193,9 @@ func (a *app) open(ctx context.Context, opts openOptions) error {
 }
 
 func (a *app) chooseLink(searchText string, links []model.Link) (*model.Link, error) {
-	_, _ = fmt.Fprintf(a.stdout, "Multiple matches found for '%s':\n", searchText)
+	_, _ = fmt.Fprintf(a.stdout, "Multiple matches found for '%s':\n", sanitize.Line(searchText))
 	for i, link := range links {
-		_, _ = fmt.Fprintf(a.stdout, "  %d) %s -> %s\n", i+1, link.ShortAlias, link.OriginalURL)
+		_, _ = fmt.Fprintf(a.stdout, "  %d) %s -> %s\n", i+1, sanitize.Line(link.ShortAlias), sanitize.Line(link.OriginalURL))
 	}
 	_, _ = fmt.Fprintf(a.stdout, "Select a number (1-%d) or 'q' to cancel: ", len(links))
 
@@ -273,7 +275,7 @@ func (a *app) upgrade(ctx context.Context, opts upgradeOptions) error {
 
 	result, err := a.deps.Updater.Upgrade(ctx, current, func(line string) {
 		if strings.TrimSpace(line) != "" {
-			_, _ = fmt.Fprintln(a.stdout, line)
+			_, _ = fmt.Fprintln(a.stdout, sanitize.Line(line))
 		}
 	})
 	if err != nil {
@@ -308,7 +310,7 @@ func (a *app) list(ctx context.Context, opts listOptions) error {
 
 	if opts.json {
 		if err := renderLinksJSON(a.stdout, links); err != nil {
-			_, _ = fmt.Fprintf(a.stdout, "Failed to render links: %v\n", err)
+			_, _ = fmt.Fprintf(a.stdout, "Failed to render links: %s\n", sanitize.Line(err.Error()))
 			return err
 		}
 		return nil
@@ -332,7 +334,7 @@ func (a *app) tags(ctx context.Context, opts tagsOptions) error {
 
 	if opts.json {
 		if err := renderTagsJSON(a.stdout, tagCounts); err != nil {
-			_, _ = fmt.Fprintf(a.stdout, "Failed to render tags: %v\n", err)
+			_, _ = fmt.Fprintf(a.stdout, "Failed to render tags: %s\n", sanitize.Line(err.Error()))
 			return err
 		}
 		return nil
@@ -416,14 +418,26 @@ func (a *app) sync(ctx context.Context, opts dryRunOptions) error {
 		runner = sync.DefaultRunner{}
 	}
 
+	var openFailed atomic.Bool
+	openStore := func() (*store.Store, error) {
+		st, openErr := a.openStore()
+		if openErr != nil {
+			openFailed.Store(true)
+		}
+		return st, openErr
+	}
 	result, err := runner.Run(ctx, sync.Options{
 		DryRun:     opts.dryRun,
-		OnProgress: func(line string) { _, _ = fmt.Fprintln(a.stdout, line) },
-		OpenStore:  a.openStore,
+		OnProgress: func(line string) { _, _ = fmt.Fprintln(a.stdout, sanitize.Line(line)) },
+		OpenStore:  openStore,
 		Config:     a.deps.Config,
 	})
 	if err != nil {
-		a.renderOperationError("sync", err)
+		// openStore already printed the database-open error; avoid printing a
+		// second "Failed to sync" line for the same failure.
+		if !openFailed.Load() {
+			a.renderOperationError("sync", err)
+		}
 		return err
 	}
 
@@ -445,7 +459,7 @@ func (a *app) purge(ctx context.Context, opts dryRunOptions) error {
 
 	result, err := runner.Run(ctx, purge.Options{
 		DryRun:     opts.dryRun,
-		OnProgress: func(line string) { _, _ = fmt.Fprintln(a.stdout, line) },
+		OnProgress: func(line string) { _, _ = fmt.Fprintln(a.stdout, sanitize.Line(line)) },
 		Store:      st,
 		Config:     a.deps.Config,
 	})

@@ -46,21 +46,20 @@ func ParseVersion(value string) (Semver, bool) {
 		return Semver{}, false
 	}
 	if i := strings.IndexByte(raw, '+'); i >= 0 {
+		buildPart := raw[i+1:]
 		raw = raw[:i]
+		if !validSemverIdentifiers(buildPart, false) {
+			return Semver{}, false
+		}
 	}
 	var pre []string
 	if i := strings.IndexByte(raw, '-'); i >= 0 {
 		prePart := raw[i+1:]
 		raw = raw[:i]
-		if prePart == "" {
+		if !validSemverIdentifiers(prePart, true) {
 			return Semver{}, false
 		}
 		pre = strings.Split(prePart, ".")
-		for _, id := range pre {
-			if id == "" {
-				return Semver{}, false
-			}
-		}
 	}
 	parts := strings.Split(raw, ".")
 	if len(parts) != 3 {
@@ -68,13 +67,8 @@ func ParseVersion(value string) (Semver, bool) {
 	}
 	nums := [3]int{}
 	for i, part := range parts {
-		if part == "" {
+		if !isNumericIdentifier(part) {
 			return Semver{}, false
-		}
-		for _, r := range part {
-			if r < '0' || r > '9' {
-				return Semver{}, false
-			}
 		}
 		n, err := strconv.Atoi(part)
 		if err != nil || n < 0 {
@@ -83,6 +77,43 @@ func ParseVersion(value string) (Semver, bool) {
 		nums[i] = n
 	}
 	return Semver{Major: nums[0], Minor: nums[1], Patch: nums[2], Pre: pre}, true
+}
+
+func validSemverIdentifiers(value string, rejectNumericLeadingZero bool) bool {
+	if value == "" {
+		return false
+	}
+	for _, id := range strings.Split(value, ".") {
+		if id == "" {
+			return false
+		}
+		for _, r := range id {
+			if (r >= '0' && r <= '9') || (r >= 'a' && r <= 'z') || (r >= 'A' && r <= 'Z') || r == '-' {
+				continue
+			}
+			return false
+		}
+		if rejectNumericLeadingZero && isAllDigits(id) && len(id) > 1 && id[0] == '0' {
+			return false
+		}
+	}
+	return true
+}
+
+func isNumericIdentifier(value string) bool {
+	return isAllDigits(value) && (len(value) == 1 || value[0] != '0')
+}
+
+func isAllDigits(value string) bool {
+	if value == "" {
+		return false
+	}
+	for _, r := range value {
+		if r < '0' || r > '9' {
+			return false
+		}
+	}
+	return true
 }
 
 // CompareVersions compares two parsed versions using semantic version

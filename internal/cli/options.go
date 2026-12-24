@@ -6,6 +6,8 @@ import (
 	"io"
 	"strconv"
 	"strings"
+
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 )
 
 // errInvalidCommand marks usage/shape/validation errors that have already had
@@ -419,7 +421,7 @@ func parseList(args []string, out io.Writer) (listOptions, error) {
 		return listOptions{}, errInvalidCommand
 	}
 	if len(opts.positional) != 0 {
-		_, _ = fmt.Fprintf(out, "Unexpected list arguments: %s\n", strings.Join(opts.positional, " "))
+		_, _ = fmt.Fprintf(out, "Unexpected list arguments: %s\n", sanitize.Line(strings.Join(opts.positional, " ")))
 		writeHelp(out)
 		return listOptions{}, errInvalidCommand
 	}

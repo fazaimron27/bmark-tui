@@ -11,6 +11,7 @@ import (
 
 	"github.com/fazaimron27/bmark-tui/internal/errs"
 	"github.com/fazaimron27/bmark-tui/internal/errtext"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
 )
 
@@ -246,13 +247,13 @@ func (m *Model) syncModalHeaderLines() []string {
 	case configLoading:
 		lines = append(lines, m.theme.mutedText("Remote: checking configuration..."))
 	case configConfigured:
-		lines = append(lines, m.theme.mutedText("Remote: configured ("+state.configHost+")"))
+		lines = append(lines, m.theme.mutedText("Remote: configured ("+sanitize.Line(state.configHost)+")"))
 	case configNotConfigured:
 		for _, line := range errtext.Lines(turso.SetupMessage()) {
 			lines = append(lines, m.theme.warningText(line))
 		}
 	case configError:
-		lines = append(lines, m.theme.errorText("Remote: configuration error: "+state.configErr.Error()))
+		lines = append(lines, m.theme.errorText("Remote: configuration error: "+sanitize.Line(state.configErr.Error())))
 	}
 	dryLabel := "off"
 	if state.dryRun {

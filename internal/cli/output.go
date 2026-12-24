@@ -13,6 +13,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/errtext"
 	"github.com/fazaimron27/bmark-tui/internal/model"
 	"github.com/fazaimron27/bmark-tui/internal/purge"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 )
@@ -81,6 +82,22 @@ func renderTagsJSON(out io.Writer, tags []store.TagCount) error {
 	return writeJSON(out, items)
 }
 
+type displayLinkRow struct {
+	alias  string
+	url    string
+	tags   string
+	visits string
+}
+
+func displayLink(link model.Link) displayLinkRow {
+	return displayLinkRow{
+		alias:  sanitize.Line(link.ShortAlias),
+		url:    displayURL(sanitize.Line(link.OriginalURL)),
+		tags:   sanitize.Line(tagList(link)),
+		visits: strconv.Itoa(link.VisitCount),
+	}
+}
+
 func renderLinks(out io.Writer, links []model.Link) {
 	if len(links) == 0 {
 		_, _ = fmt.Fprintln(out, "No bookmarks saved yet")
@@ -92,11 +109,14 @@ func renderLinks(out io.Writer, links []model.Link) {
 	tagsWidth := displayWidth("TAGS")
 	visitsWidth := displayWidth("VISITS")
 
+	rows := make([]displayLinkRow, 0, len(links))
 	for _, link := range links {
-		aliasWidth = max(aliasWidth, displayWidth(link.ShortAlias))
-		urlWidth = max(urlWidth, displayWidth(displayURL(link.OriginalURL)))
-		tagsWidth = max(tagsWidth, displayWidth(tagList(link)))
-		visitsWidth = max(visitsWidth, displayWidth(strconv.Itoa(link.VisitCount)))
+		row := displayLink(link)
+		rows = append(rows, row)
+		aliasWidth = max(aliasWidth, displayWidth(row.alias))
+		urlWidth = max(urlWidth, displayWidth(row.url))
+		tagsWidth = max(tagsWidth, displayWidth(row.tags))
+		visitsWidth = max(visitsWidth, displayWidth(row.visits))
 	}
 
 	_, _ = fmt.Fprintf(out, "| %s | %s | %s | %s |\n",
@@ -111,12 +131,12 @@ func renderLinks(out io.Writer, links []model.Link) {
 		strings.Repeat("-", tagsWidth),
 		strings.Repeat("-", visitsWidth),
 	)
-	for _, link := range links {
+	for _, row := range rows {
 		_, _ = fmt.Fprintf(out, "| %s | %s | %s | %s |\n",
-			padRight(link.ShortAlias, aliasWidth),
-			padRight(displayURL(link.OriginalURL), urlWidth),
-			padRight(tagList(link), tagsWidth),
-			padLeft(strconv.Itoa(link.VisitCount), visitsWidth),
+			padRight(row.alias, aliasWidth),
+			padRight(row.url, urlWidth),
+			padRight(row.tags, tagsWidth),
+			padLeft(row.visits, visitsWidth),
 		)
 	}
 }
@@ -127,11 +147,18 @@ func renderTags(out io.Writer, tags []store.TagCount) {
 		return
 	}
 
+	type displayTagRow struct {
+		tag   string
+		count string
+	}
+	rows := make([]displayTagRow, 0, len(tags))
 	tagWidth := displayWidth("TAG")
 	countWidth := displayWidth("COUNT")
 	for _, tag := range tags {
-		tagWidth = max(tagWidth, displayWidth(tag.Tag))
-		countWidth = max(countWidth, displayWidth(strconv.Itoa(tag.Count)))
+		row := displayTagRow{tag: sanitize.Line(tag.Tag), count: strconv.Itoa(tag.Count)}
+		rows = append(rows, row)
+		tagWidth = max(tagWidth, displayWidth(row.tag))
+		countWidth = max(countWidth, displayWidth(row.count))
 	}
 
 	_, _ = fmt.Fprintf(out, "| %s | %s |\n",
@@ -142,10 +169,10 @@ func renderTags(out io.Writer, tags []store.TagCount) {
 		strings.Repeat("-", tagWidth),
 		strings.Repeat("-", countWidth),
 	)
-	for _, tag := range tags {
+	for _, row := range rows {
 		_, _ = fmt.Fprintf(out, "| %s | %s |\n",
-			padRight(tag.Tag, tagWidth),
-			padLeft(strconv.Itoa(tag.Count), countWidth),
+			padRight(row.tag, tagWidth),
+			padLeft(row.count, countWidth),
 		)
 	}
 }

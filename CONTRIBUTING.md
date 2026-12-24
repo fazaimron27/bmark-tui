@@ -18,6 +18,8 @@ collide with the Elixir installation.
   table, and production adapters/composition root (`deps.go`, `RunDefault`).
 - `internal/errtext` — shared user-facing operation messages/error mapping for
   CLI and TUI.
+- `internal/sanitize` — terminal-control sanitization applied at CLI/TUI display
+  boundaries (stored data and JSON/export output stay unchanged).
 - `internal/config` — default paths and `.env`/`.env.local` loading.
 - `internal/store` — SQLite schema/migrations, queries, transactions.
 - `internal/model` — validation, tag normalization, URL validation.
@@ -66,7 +68,7 @@ checklist says otherwise:
 ## Development workflow
 
 ```bash
-make build            # static binary at bin/bmark-tui (CGO_ENABLED=0)
+make build            # static binary at ./bmark-tui (CGO_ENABLED=0)
 make test             # go test ./...
 make test-race        # go test -race ./...
 make smoke            # go test -tags=smoke -count=1 ./test/smoke
@@ -101,8 +103,10 @@ make compat-vectors
 make compat-verify
 ```
 
-CI runs hermetic Go fixture tests in `.github/workflows/ci.yml` and the
-optional/nightly Elixir verification in `.github/workflows/compat.yml`.
+CI runs hermetic Go fixture tests plus `govulncheck` in
+`.github/workflows/ci.yml`, and the optional/nightly Elixir verification in
+`.github/workflows/compat.yml`. Dependabot checks Go modules and GitHub Actions
+weekly.
 See `testdata/compat/README.md` for fixture details and generation notes.
 
 ## Test hygiene
@@ -122,6 +126,8 @@ Use conventional commit subjects (e.g. `feat(store): ...`, `fix(cli): ...`,
 `test(compat): ...`, `docs(readme): ...`). Release tags match `v*` and trigger
 `.github/workflows/release.yml` (GoReleaser) producing static archives for
 Linux/macOS/Windows amd64/arm64 and `checksums.txt`. CI also runs on tag
-pushes, and the release workflow runs the test suite on Linux, macOS, and
-Windows before GoReleaser publishes and attests the release artifacts. See
-`MIGRATION.md` for the cutover and rollback runbook.
+pushes, and the release workflow runs vet, the full test suite, race tests on
+Linux, and binary smoke tests on Linux, macOS, and Windows before GoReleaser
+publishes and attests the release artifacts. Release tags must point to a
+commit on `main`; see [`RELEASING.md`](RELEASING.md) for the complete release
+checklist. See `MIGRATION.md` for the cutover and rollback runbook.

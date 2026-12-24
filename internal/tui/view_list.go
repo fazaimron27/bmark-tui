@@ -6,6 +6,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/fazaimron27/bmark-tui/internal/model"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 )
 
 type listColumns struct {
@@ -89,12 +90,14 @@ func listRowLineWithCols(width int, link model.Link, selected bool, cols listCol
 	if selected {
 		marker = "> "
 	}
-	line := marker + padRight(truncateDisplay(link.ShortAlias, cols.aliasW), cols.aliasW)
+	alias := sanitize.Line(link.ShortAlias)
+	url := sanitize.Line(link.OriginalURL)
+	tags := sanitize.Line(link.Tags)
+	line := marker + padRight(truncateDisplay(alias, cols.aliasW), cols.aliasW)
 	if cols.showURL {
-		line += " " + padRight(truncateDisplay(link.OriginalURL, cols.urlW), cols.urlW)
+		line += " " + padRight(truncateDisplay(url, cols.urlW), cols.urlW)
 	}
 	if cols.showTags {
-		tags := link.Tags
 		if tags == "" {
 			tags = "—"
 		}
@@ -114,19 +117,22 @@ func (m *Model) listRowStyledLine(width int, link model.Link, selected bool) str
 		return m.theme.selectedRow(listRowLineWithCols(width, link, true, cols))
 	}
 	marker := "  "
-	alias := padRight(truncateDisplay(link.ShortAlias, cols.aliasW), cols.aliasW)
+	aliasValue := sanitize.Line(link.ShortAlias)
+	urlValue := sanitize.Line(link.OriginalURL)
+	tagsValue := sanitize.Line(link.Tags)
+	alias := padRight(truncateDisplay(aliasValue, cols.aliasW), cols.aliasW)
 	line := marker + m.theme.headerText(alias)
 	if cols.showURL {
-		url := padRight(truncateDisplay(link.OriginalURL, cols.urlW), cols.urlW)
+		url := padRight(truncateDisplay(urlValue, cols.urlW), cols.urlW)
 		line += " " + url
 	}
 	if cols.showTags {
-		tags := link.Tags
+		tags := tagsValue
 		if tags == "" {
 			tags = "—"
 		}
 		tagCell := padRight(truncateDisplay(tags, cols.tagsW), cols.tagsW)
-		if link.Tags == "" {
+		if tagsValue == "" {
 			line += " " + m.theme.mutedText(tagCell)
 		} else {
 			line += " " + m.theme.accentText(tagCell)

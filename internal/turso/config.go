@@ -2,6 +2,9 @@ package turso
 
 import (
 	"encoding/json"
+	"fmt"
+	"net"
+	"net/url"
 	"os"
 	"strings"
 
@@ -36,6 +39,9 @@ func resolve(overrides runtimeconfig.Config, derive func(string) []byte) (Config
 	if url == "" || token == "" {
 		return Config{}, errs.ErrNotConfigured
 	}
+	if err := validateURL(url); err != nil {
+		return Config{}, err
+	}
 
 	passphrase := strings.TrimSpace(overrideOrEnv(overrides.SyncPassphrase, "BMARK_TUI_SYNC_KEY"))
 	var key []byte
@@ -55,6 +61,33 @@ func NormalizeURL(raw string) string {
 		return "https://" + strings.TrimPrefix(trimmed, "libsql://")
 	}
 	return trimmed
+}
+
+// validateURL rejects plaintext HTTP to non-loopback hosts so credentials and
+// bookmark data are not sent unencrypted over a network. Loopback HTTP stays
+// available for local test servers.
+func validateURL(raw string) error {
+	parsed, err := url.Parse(raw)
+	if err != nil {
+		return fmt.Errorf("invalid TURSO_DATABASE_URL: %w", err)
+	}
+	if !strings.EqualFold(parsed.Scheme, "http") {
+		return nil
+	}
+	host := parsed.Hostname()
+	if isLoopbackHost(host) {
+		return nil
+	}
+	return fmt.Errorf("insecure TURSO_DATABASE_URL: plaintext http:// is only allowed for loopback hosts; use https:// or libsql://")
+}
+
+func isLoopbackHost(host string) bool {
+	host = strings.TrimSuffix(strings.ToLower(strings.TrimSpace(host)), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	ip := net.ParseIP(host)
+	return ip != nil && ip.IsLoopback()
 }
 
 func overrideOrEnv(override, envVar string) string {

@@ -7,6 +7,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/fazaimron27/bmark-tui/internal/errtext"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 )
 
 // View implements tea.Model.
@@ -62,13 +63,13 @@ func (m *Model) headerParts() (left, meta, filters string) {
 	}
 	var chips []string
 	if search := m.filterChipValue("search"); search != "" {
-		chips = append(chips, "search: "+search)
+		chips = append(chips, "search: "+sanitize.Line(search))
 	}
 	if prefix := m.filterChipValue("prefix"); prefix != "" {
-		chips = append(chips, "prefix: "+prefix)
+		chips = append(chips, "prefix: "+sanitize.Line(prefix))
 	}
 	if m.filter.Tag != "" {
-		chips = append(chips, "tag: "+m.filter.Tag)
+		chips = append(chips, "tag: "+sanitize.Line(m.filter.Tag))
 	}
 	if m.filter.Untagged {
 		chips = append(chips, "view: untagged")
@@ -140,7 +141,7 @@ func (m *Model) renderStatusLine(width int) string {
 		if m.toastWarn {
 			prefix = "! "
 		}
-		text := truncateDisplay(prefix+m.toast, width)
+		text := truncateDisplay(prefix+sanitize.Line(m.toast), width)
 		if m.toastWarn {
 			return m.theme.warningText(text)
 		}
@@ -151,7 +152,7 @@ func (m *Model) renderStatusLine(width int) string {
 
 func (m *Model) renderFooterLine(width int) string {
 	if m.toastHint != "" {
-		return m.theme.mutedText(truncateDisplay(m.toastHint, width))
+		return m.theme.mutedText(truncateDisplay(sanitize.Line(m.toastHint), width))
 	}
 	parts := footerHintPartsFor(m.footerActions()...)
 	help := footerHint{Key: "?", Label: "all keys"}
@@ -385,14 +386,14 @@ func (m *Model) confirmDeleteLines(width, height int) []string {
 	}
 	innerW := cardInnerWidth(width)
 	lines := []string{
-		"Alias: " + confirm.alias,
+		"Alias: " + sanitize.Line(confirm.alias),
 		"URL:",
 	}
 	urlWidth := innerW - 2
 	if urlWidth < 10 {
 		urlWidth = 10
 	}
-	for _, line := range wrapDisplay(confirm.url, urlWidth) {
+	for _, line := range wrapDisplay(sanitize.Line(confirm.url), urlWidth) {
 		lines = append(lines, "  "+line)
 	}
 	lines = append(lines, "")

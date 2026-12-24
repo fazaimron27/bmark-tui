@@ -7,6 +7,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -316,6 +317,138 @@ func TestImportFromFileObjectSkipAndUpsert(t *testing.T) {
 	}
 }
 
+func TestExportToFileAtomicPermissionsAndCancellation(t *testing.T) {
+	t.Parallel()
+
+	st := openTestStore(t, nil)
+	ctx := context.Background()
+	if _, err := st.CreateLink(ctx, store.CreateParams{
+		ShortAlias:  "gh",
+		OriginalURL: "https://github.com",
+	}); err != nil {
+		t.Fatalf("CreateLink() error = %v", err)
+	}
+
+	root := t.TempDir()
+	exportDir := filepath.Join(root, "nested", "dir")
+	exportPath := filepath.Join(exportDir, "export.json")
+	if _, err := ExportToFile(ctx, st, exportPath); err != nil {
+		t.Fatalf("ExportToFile() error = %v", err)
+	}
+	if runtime.GOOS != "windows" {
+		info, err := os.Stat(exportPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Errorf("export permissions = %o, want 600", perm)
+		}
+		dirInfo, err := os.Stat(exportDir)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := dirInfo.Mode().Perm(); perm != 0o700 {
+			t.Errorf("export dir permissions = %o, want 700", perm)
+		}
+	}
+	entries, err := os.ReadDir(exportDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(entries) != 1 || entries[0].Name() != "export.json" {
+		t.Fatalf("export dir entries = %v, want only export.json", entries)
+	}
+
+	// A canceled export must not create or overwrite the destination.
+	canceled, cancel := context.WithCancel(ctx)
+	cancel()
+	if _, err := ExportToFile(canceled, st, filepath.Join(root, "never.json")); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled export error = %v, want context.Canceled", err)
+	}
+	if _, err := os.Stat(filepath.Join(root, "never.json")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("canceled export created target: %v", err)
+	}
+
+	before, err := os.ReadFile(exportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := ExportToFile(canceled, st, exportPath); !errors.Is(err, context.Canceled) {
+		t.Fatalf("canceled overwrite error = %v, want context.Canceled", err)
+	}
+	after, err := os.ReadFile(exportPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(after) != string(before) {
+		t.Fatal("canceled export modified existing file")
+	}
+}
+
+func TestImportFileSizeCap(t *testing.T) {
+	t.Parallel()
+
+	st := openTestStore(t, nil)
+	path := filepath.Join(t.TempDir(), "huge.json")
+	f, err := os.Create(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := f.Truncate(MaxImportSize + 1); err != nil {
+		_ = f.Close()
+		t.Skipf("cannot create sparse large file: %v", err)
+	}
+	if err := f.Close(); err != nil {
+		t.Fatal(err)
+	}
+	_, err = ImportFromFile(context.Background(), st, path, ImportOptions{})
+	if err == nil || !strings.Contains(err.Error(), "exceeds 64 MiB limit") {
+		t.Fatalf("ImportFromFile() error = %v, want size limit", err)
+	}
+}
+
+func TestImportCanceledContext(t *testing.T) {
+	t.Parallel()
+
+	st := openTestStore(t, nil)
+	path := writeTempFile(t, "valid.json", `[{"short_alias":"gh","original_url":"https://github.com"}]`)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	if _, err := ImportFromFile(ctx, st, path, ImportOptions{}); !errors.Is(err, context.Canceled) {
+		t.Fatalf("ImportFromFile(canceled) error = %v, want context.Canceled", err)
+	}
+	if links, err := st.ListLinks(context.Background(), store.Filter{}); err != nil || len(links) != 0 {
+		t.Fatalf("canceled import wrote links = %v, err %v", links, err)
+	}
+}
+
+func TestBuildBackupFilePathCollisions(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	first := BuildBackupFilePath(dir, testNow)
+	wantFirst := filepath.Join(dir, "bmark-tui-backup-20261224-100000.json")
+	if first != wantFirst {
+		t.Fatalf("first path = %q, want %q", first, wantFirst)
+	}
+	if err := os.WriteFile(first, []byte("one"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	second := BuildBackupFilePath(dir, testNow)
+	wantSecond := filepath.Join(dir, "bmark-tui-backup-20261224-100000-2.json")
+	if second != wantSecond {
+		t.Fatalf("second path = %q, want %q", second, wantSecond)
+	}
+	if err := os.WriteFile(second, []byte("two"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	third := BuildBackupFilePath(dir, testNow)
+	wantThird := filepath.Join(dir, "bmark-tui-backup-20261224-100000-3.json")
+	if third != wantThird {
+		t.Fatalf("third path = %q, want %q", third, wantThird)
+	}
+}
+
 func TestImportDryRunPreviewAndNoWrites(t *testing.T) {
 	t.Parallel()
 
@@ -334,8 +467,8 @@ func TestImportDryRunPreviewAndNoWrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportFromFile(dry-run) error = %v", err)
 	}
-	if result.Created != 3 || result.Updated != 0 || result.Skipped != 1 || result.Failed != 2 {
-		t.Fatalf("dry-run result = %+v, want created=3 skipped=1 failed=2", result)
+	if result.Created != 2 || result.Updated != 0 || result.Skipped != 1 || result.Failed != 3 {
+		t.Fatalf("dry-run result = %+v, want created=2 skipped=1 failed=3", result)
 	}
 
 	wantPreview := []PreviewRow{
@@ -344,7 +477,7 @@ func TestImportDryRunPreviewAndNoWrites(t *testing.T) {
 		{Action: "skip", ShortAlias: "dup", OriginalURL: "https://two.example", Tags: "", VisitCount: 0},
 		{Action: "failed", ShortAlias: "unknown", OriginalURL: "https://missing-alias.example", Tags: "", VisitCount: 0},
 		{Action: "failed", ShortAlias: "unknown", OriginalURL: "", Tags: "", VisitCount: 0},
-		{Action: "create", ShortAlias: "loose", OriginalURL: "notaurl", Tags: "bad tag", VisitCount: 0},
+		{Action: "failed", ShortAlias: "loose", OriginalURL: "notaurl", Tags: "bad tag", VisitCount: 0},
 	}
 	if len(result.Preview) != len(wantPreview) {
 		t.Fatalf("preview = %+v, want %+v", result.Preview, wantPreview)
@@ -367,8 +500,8 @@ func TestImportDryRunPreviewAndNoWrites(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ImportFromFile(dry-run upsert) error = %v", err)
 	}
-	if upsertResult.Created != 3 || upsertResult.Updated != 1 || upsertResult.Skipped != 0 || upsertResult.Failed != 2 {
-		t.Fatalf("dry-run upsert result = %+v, want created=3 updated=1 failed=2", upsertResult)
+	if upsertResult.Created != 2 || upsertResult.Updated != 1 || upsertResult.Skipped != 0 || upsertResult.Failed != 3 {
+		t.Fatalf("dry-run upsert result = %+v, want created=2 updated=1 failed=3", upsertResult)
 	}
 	if upsertResult.Preview[2].Action != "update" {
 		t.Errorf("preview[2].Action = %q, want update", upsertResult.Preview[2].Action)

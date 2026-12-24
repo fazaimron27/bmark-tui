@@ -2,6 +2,52 @@
 
 All notable changes to `bmark-tui` are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- TUI copy (`y`) no longer leaves the spinner hanging when clipboard helpers
+  such as `wl-copy` or `xclip` fork a background owner process. Clipboard
+  commands capture output through a temporary file instead of inherited pipes.
+- Browser launchers are detached after a short grace period so long-running
+  browser processes do not block the TUI, while immediate launcher failures
+  are still reported. Windows opening uses `rundll32`, Windows incognito tries
+  installed browsers directly, macOS falls back across `open -na` candidates,
+  and Linux clipboard selection prefers `wl-copy` only on Wayland.
+- Backup files are written atomically with owner-only permissions and no longer
+  overwrite each other when multiple backups are taken within the same second.
+  The database file, sidecars, and database/backup directories are restricted
+  to owner-only permissions.
+- Import now validates entries consistently in dry-run mode, cancels cleanly,
+  and rejects files larger than 64 MiB.
+- Terminal control sequences in aliases, URLs, tags, errors, and other dynamic
+  CLI/TUI text are sanitized at display boundaries without changing stored
+  data, JSON output, or compatibility formats.
+- Concurrent database migrations are serialized and re-check migration state
+  inside their transaction instead of racing on schema changes.
+- Upgrade checks handle cancellation while waiting for progress, validate
+  semantic versions strictly (including leading zeros), and cap decompressed
+  archive size. Archive installation uses the target platform rather than the
+  host runtime when deciding permissions and replacement behavior.
+- Sync no longer prints a duplicate `Failed to sync` line when opening the
+  local database fails.
+
+### Security
+
+- Non-loopback plaintext `http://` Turso URLs are rejected; loopback HTTP
+  remains available for local test servers.
+- Release workflow jobs now use least-privilege permissions, pin third-party
+  actions to commit SHAs, verify that release tags point to `main`, and run
+  vet, race tests, and binary smoke tests before publishing. CI adds a
+  `govulncheck` scan, and Dependabot monitors Go modules and GitHub Actions.
+
+### Changed
+
+- `make build` now writes the local test binary to `./bmark-tui` in the
+  repository root instead of `bin/bmark-tui`.
+- Added `RELEASING.md` and updated contribution/security documentation for the
+  release process, file permissions, and cleartext URL policy.
+
 ## [v0.3.1] — 2026-12-24
 
 ### Fixed

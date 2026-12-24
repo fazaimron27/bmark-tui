@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/fazaimron27/bmark-tui/internal/errtext"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 	"github.com/fazaimron27/bmark-tui/internal/update"
 )
 
@@ -27,6 +28,7 @@ type upgradeModalState struct {
 	resultOK   bool
 	cancelled  bool
 	runID      uint64
+	runCtx     context.Context
 	cancel     context.CancelFunc
 	progressCh chan string
 	doneCh     chan upgradeDoneMsg
@@ -134,6 +136,7 @@ func (m *Model) startUpgradeRun() tea.Cmd {
 	doneCh := make(chan upgradeDoneMsg, 1)
 
 	state.runID = runID
+	state.runCtx = runCtx
 	state.cancel = cancel
 	state.progressCh = progressCh
 	state.doneCh = doneCh
@@ -165,7 +168,7 @@ func (m *Model) handleUpgradeProgress(msg upgradeProgressMsg) tea.Cmd {
 		return nil
 	}
 	state.appendLine(msg.line)
-	return waitUpgradeMsg(state.runID, state.progressCh, state.doneCh)
+	return waitUpgradeMsg(state.runCtx, state.runID, state.progressCh, state.doneCh)
 }
 
 func (m *Model) handleUpgradeDone(msg upgradeDoneMsg) tea.Cmd {
@@ -191,6 +194,7 @@ drained:
 		state.cancel()
 	}
 	state.cancel = nil
+	state.runCtx = nil
 	state.progressCh = nil
 	state.doneCh = nil
 
@@ -242,22 +246,22 @@ func (m *Model) upgradeBodyLines(width, height int) []string {
 		releaseURL = state.result.ReleaseURL
 	}
 
-	lines := []string{truncateDisplay("Current: "+current, innerW)}
+	lines := []string{truncateDisplay("Current: "+sanitize.Line(current), innerW)}
 	if latest != "" {
-		lines = append(lines, truncateDisplay("Latest:  "+latest, innerW))
+		lines = append(lines, truncateDisplay("Latest:  "+sanitize.Line(latest), innerW))
 	}
 	if releaseURL != "" && !state.checking && state.checkErr == nil {
-		for _, line := range wrapWords("Release: "+releaseURL, innerW) {
+		for _, line := range wrapWords("Release: "+sanitize.Line(releaseURL), innerW) {
 			lines = append(lines, m.theme.mutedText(line))
 		}
 	}
 	if state.restartPending != "" && !state.checking && state.checkErr == nil && !state.running && !state.finished {
-		message := "Updated to " + state.restartPending + " — restart bmark-tui to use it."
+		message := "Updated to " + sanitize.Line(state.restartPending) + " — restart bmark-tui to use it."
 		for _, line := range wrapWords(message, innerW) {
 			lines = append(lines, m.theme.warningText(line))
 		}
 	}
-	if notes := strings.TrimSpace(state.check.Notes); notes != "" && !state.checking && state.checkErr == nil && !state.running && !state.finished {
+	if notes := strings.TrimSpace(sanitize.Text(state.check.Notes)); notes != "" && !state.checking && state.checkErr == nil && !state.running && !state.finished {
 		if noteLines := releaseNoteLines(notes, innerW, 4); len(noteLines) > 0 {
 			lines = append(lines, m.theme.mutedText("Notes:"))
 			for _, line := range noteLines {

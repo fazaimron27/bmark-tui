@@ -18,6 +18,17 @@ func TestParseVersion(t *testing.T) {
 		{"v1.2.3-", false, Semver{}},
 		{"v1.2.3-rc..1", false, Semver{}},
 		{"v1.2.x", false, Semver{}},
+		{"v01.2.3", false, Semver{}},
+		{"v1.02.3", false, Semver{}},
+		{"v1.2.03", false, Semver{}},
+		{"v1.2.3-01", false, Semver{}},
+		{"v1.2.3-rc.01", false, Semver{}},
+		{"v1.2.3-", false, Semver{}},
+		{"v1.2.3+", false, Semver{}},
+		{"v1.2.3+bad_meta", false, Semver{}},
+		{"v1.2.3-01a", true, Semver{Major: 1, Minor: 2, Patch: 3, Pre: []string{"01a"}}},
+		{"v1.2.3+001", true, Semver{Major: 1, Minor: 2, Patch: 3}},
+		{"v1.2.3-alpha-1.0", true, Semver{Major: 1, Minor: 2, Patch: 3, Pre: []string{"alpha-1", "0"}}},
 		{"", false, Semver{}},
 	}
 	for _, tt := range tests {

@@ -4,8 +4,11 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
+	"sync"
 	"testing"
 	"time"
 
@@ -122,6 +125,91 @@ func TestFreshDatabaseSchemaMatchesElixir(t *testing.T) {
 	}
 	if count != 2 {
 		t.Fatalf("schema_migrations count after re-run = %d, want 2", count)
+	}
+}
+
+func TestOpenRestrictsPermissions(t *testing.T) {
+	t.Parallel()
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX permissions are not enforced on Windows")
+	}
+
+	root := t.TempDir()
+	dbPath := filepath.Join(root, "private", "bmark-tui.sqlite3")
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+
+	dirInfo, err := os.Stat(filepath.Dir(dbPath))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if perm := dirInfo.Mode().Perm(); perm != 0o700 {
+		t.Errorf("database dir permissions = %o, want 700", perm)
+	}
+	for _, path := range []string{dbPath, dbPath + "-wal", dbPath + "-shm"} {
+		info, err := os.Stat(path)
+		if errors.Is(err, os.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			t.Fatal(err)
+		}
+		if perm := info.Mode().Perm(); perm != 0o600 {
+			t.Errorf("%s permissions = %o, want 600", filepath.Base(path), perm)
+		}
+	}
+}
+
+func TestConcurrentOpenAndMigration(t *testing.T) {
+	t.Parallel()
+
+	dbPath := filepath.Join(t.TempDir(), "concurrent.sqlite3")
+	const workers = 8
+	start := make(chan struct{})
+	errsCh := make(chan error, workers)
+	var wg sync.WaitGroup
+	for i := 0; i < workers; i++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			<-start
+			st, err := Open(dbPath)
+			if err != nil {
+				errsCh <- err
+				return
+			}
+			if _, err := st.CreateLink(context.Background(), CreateParams{
+				ShortAlias:  fmt.Sprintf("alias-%d", i),
+				OriginalURL: "https://example.com",
+			}); err != nil {
+				errsCh <- err
+			}
+			if err := st.Close(); err != nil {
+				errsCh <- err
+			}
+		}()
+	}
+	close(start)
+	wg.Wait()
+	close(errsCh)
+	for err := range errsCh {
+		t.Errorf("concurrent Open() error = %v", err)
+	}
+
+	st, err := Open(dbPath)
+	if err != nil {
+		t.Fatalf("Open() after concurrent migration error = %v", err)
+	}
+	defer func() { _ = st.Close() }()
+	var count int
+	if err := st.conn().QueryRowContext(context.Background(), `SELECT COUNT(*) FROM schema_migrations`).Scan(&count); err != nil {
+		t.Fatalf("count migrations: %v", err)
+	}
+	if count != 2 {
+		t.Fatalf("schema_migrations count = %d, want 2", count)
 	}
 }
 

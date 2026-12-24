@@ -13,6 +13,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/model"
 	"github.com/fazaimron27/bmark-tui/internal/platform"
 	"github.com/fazaimron27/bmark-tui/internal/purge"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 	"github.com/fazaimron27/bmark-tui/internal/sync"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
 	"github.com/fazaimron27/bmark-tui/internal/update"
@@ -21,52 +22,59 @@ import (
 // CopySuccess is the confirmation shown after a successful clipboard copy.
 const CopySuccess = "Copied to clipboard"
 
+func errLine(err error) string {
+	if err == nil {
+		return ""
+	}
+	return sanitize.Line(err.Error())
+}
+
 // DatabaseOpenError formats a store-open failure.
 func DatabaseOpenError(err error) string {
-	return fmt.Sprintf("Failed to open database: %v", err)
+	return fmt.Sprintf("Failed to open database: %s", errLine(err))
 }
 
 // ListError formats a link-list query failure.
 func ListError(err error) string {
-	return fmt.Sprintf("Failed to list links: %v", err)
+	return fmt.Sprintf("Failed to list links: %s", errLine(err))
 }
 
 // TagsError formats a tag-list query failure.
 func TagsError(err error) string {
-	return fmt.Sprintf("Failed to list tags: %v", err)
+	return fmt.Sprintf("Failed to list tags: %s", errLine(err))
 }
 
 // SaveSuccess formats a successful add result.
 func SaveSuccess(alias, url string) string {
-	return fmt.Sprintf("Saved %s -> %s", alias, url)
+	return fmt.Sprintf("Saved %s -> %s", sanitize.Line(alias), sanitize.Line(url))
 }
 
 // SaveError formats a failed add result.
 func SaveError(err error) string {
-	return fmt.Sprintf("Failed to save link: %v", err)
+	return fmt.Sprintf("Failed to save link: %s", errLine(err))
 }
 
 // UpdateSuccess formats a successful edit result.
 func UpdateSuccess(oldAlias, newAlias, url string) string {
-	return fmt.Sprintf("Updated %s -> %s (%s)", oldAlias, newAlias, url)
+	return fmt.Sprintf("Updated %s -> %s (%s)", sanitize.Line(oldAlias), sanitize.Line(newAlias), sanitize.Line(url))
 }
 
 // UpdateError formats a failed edit result.
 func UpdateError(err error) string {
-	return fmt.Sprintf("Failed to update link: %v", err)
+	return fmt.Sprintf("Failed to update link: %s", errLine(err))
 }
 
 // NotFound formats a missing-alias message.
 func NotFound(alias string) string {
-	return fmt.Sprintf("No link found for alias: %s", alias)
+	return fmt.Sprintf("No link found for alias: %s", sanitize.Line(alias))
 }
 
 // RemoveSuccess formats a successful delete result.
 func RemoveSuccess(alias string, force bool) string {
 	if force {
-		return fmt.Sprintf("Force-removed alias: %s", alias)
+		return fmt.Sprintf("Force-removed alias: %s", sanitize.Line(alias))
 	}
-	return fmt.Sprintf("Removed alias: %s", alias)
+	return fmt.Sprintf("Removed alias: %s", sanitize.Line(alias))
 }
 
 // ForceDeleteWarning explains that a force delete is local-only and can be
@@ -75,7 +83,7 @@ const ForceDeleteWarning = "Warning: force delete only removes the local row; a 
 
 // RemoveError formats a failed delete result.
 func RemoveError(err error) string {
-	return fmt.Sprintf("Failed to remove link: %v", err)
+	return fmt.Sprintf("Failed to remove link: %s", errLine(err))
 }
 
 // RestoreHint builds the shell-quoted add command that recreates link.
@@ -85,53 +93,53 @@ func RestoreHint(link *model.Link, goos string) string {
 	}
 
 	hint := "Restore with: bmark-tui add " +
-		platform.QuoteArg(link.ShortAlias, goos) + " " +
-		platform.QuoteArg(link.OriginalURL, goos)
+		platform.QuoteArg(sanitize.Line(link.ShortAlias), goos) + " " +
+		platform.QuoteArg(sanitize.Line(link.OriginalURL), goos)
 	if tags := strings.TrimSpace(link.Tags); tags != "" {
-		hint += " --tags " + platform.QuoteArg(tags, goos)
+		hint += " --tags " + platform.QuoteArg(sanitize.Line(tags), goos)
 	}
 	return hint
 }
 
 // OpenSuccess formats a successful open result.
 func OpenSuccess(alias, url string) string {
-	return fmt.Sprintf("Opened %s -> %s", alias, url)
+	return fmt.Sprintf("Opened %s -> %s", sanitize.Line(alias), sanitize.Line(url))
 }
 
 // OpenError formats a failed open result.
 func OpenError(err error) string {
-	return fmt.Sprintf("Failed to open link: %v", err)
+	return fmt.Sprintf("Failed to open link: %s", errLine(err))
 }
 
 // VisitIncrementWarning is shown when the browser opened but the visit count
 // update failed.
 func VisitIncrementWarning(err error) string {
-	return fmt.Sprintf("Opened, but failed to update visit count: %v", err)
+	return fmt.Sprintf("Opened, but failed to update visit count: %s", errLine(err))
 }
 
 // CopyError formats a failed clipboard copy.
 func CopyError(err error) string {
-	return fmt.Sprintf("Failed to copy to clipboard: %v", err)
+	return fmt.Sprintf("Failed to copy to clipboard: %s", errLine(err))
 }
 
 // BackupSuccess formats a successful backup.
 func BackupSuccess(count int, path string) string {
-	return fmt.Sprintf("Backup saved (%d links): %s", count, path)
+	return fmt.Sprintf("Backup saved (%d links): %s", count, sanitize.Line(path))
 }
 
 // BackupError formats a failed backup.
 func BackupError(err error) string {
-	return fmt.Sprintf("Failed to create backup: %v", err)
+	return fmt.Sprintf("Failed to create backup: %s", errLine(err))
 }
 
 // ExportSuccess formats a successful export.
 func ExportSuccess(count int, path string) string {
-	return fmt.Sprintf("Exported %d links to %s", count, path)
+	return fmt.Sprintf("Exported %d links to %s", count, sanitize.Line(path))
 }
 
 // ExportError formats a failed export.
 func ExportError(err error) string {
-	return fmt.Sprintf("Failed to export links: %v", err)
+	return fmt.Sprintf("Failed to export links: %s", errLine(err))
 }
 
 // ImportSummary formats import counts for dry-run previews and real imports.
@@ -156,7 +164,7 @@ func ImportError(err error) string {
 	case errors.Is(err, errs.ErrInvalidFormat):
 		return "Import JSON must be an array of links or an object with a 'links' array"
 	default:
-		return fmt.Sprintf("Failed to import links: %v", err)
+		return fmt.Sprintf("Failed to import links: %s", errLine(err))
 	}
 }
 
@@ -201,7 +209,7 @@ func OperationError(operation string, err error) string {
 				return turso.AuthErrorMessage()
 			}
 			return fmt.Sprintf("Failed to %s: remote returned HTTP %d. %s",
-				operation, httpErr.Status, turso.HTTPErrorDetail(httpErr.Body))
+				operation, httpErr.Status, sanitize.Line(turso.HTTPErrorDetail(httpErr.Body)))
 		}
 
 		var transportErr *turso.TransportError
@@ -212,68 +220,74 @@ func OperationError(operation string, err error) string {
 			)
 		}
 
-		return fmt.Sprintf("Failed to %s: %v", operation, err)
+		return fmt.Sprintf("Failed to %s: %s", operation, errLine(err))
 	}
 }
 
 // UpgradeCheckSummary formats the result of checking for updates.
 func UpgradeCheckSummary(result update.CheckResult) string {
+	current := sanitize.Line(result.Current)
+	latest := sanitize.Line(result.Latest)
+	releaseURL := sanitize.Line(result.ReleaseURL)
 	switch {
 	case result.Development:
-		message := fmt.Sprintf("Current version %s is a development build; latest release is %s", result.Current, result.Latest)
-		if result.ReleaseURL != "" {
-			message += "\nRelease: " + result.ReleaseURL
+		message := fmt.Sprintf("Current version %s is a development build; latest release is %s", current, latest)
+		if releaseURL != "" {
+			message += "\nRelease: " + releaseURL
 		}
 		return message
 	case result.UpdateAvailable:
-		message := fmt.Sprintf("Update available: %s -> %s", result.Current, result.Latest)
-		if result.ReleaseURL != "" {
-			message += "\nRelease: " + result.ReleaseURL
+		message := fmt.Sprintf("Update available: %s -> %s", current, latest)
+		if releaseURL != "" {
+			message += "\nRelease: " + releaseURL
 		}
 		return message
 	case result.NewerThanLatest:
-		if result.Latest != "" {
-			return fmt.Sprintf("bmark-tui %s is newer than the latest release (%s)", result.Current, result.Latest)
+		if latest != "" {
+			return fmt.Sprintf("bmark-tui %s is newer than the latest release (%s)", current, latest)
 		}
-		return fmt.Sprintf("bmark-tui %s is newer than the latest release", result.Current)
+		return fmt.Sprintf("bmark-tui %s is newer than the latest release", current)
 	default:
-		return fmt.Sprintf("bmark-tui %s is up to date", result.Current)
+		return fmt.Sprintf("bmark-tui %s is up to date", current)
 	}
 }
 
 // UpgradeResultSummary formats the result of an upgrade attempt.
 func UpgradeResultSummary(result update.Result) string {
+	current := sanitize.Line(result.Current)
+	latest := sanitize.Line(result.Latest)
+	releaseURL := sanitize.Line(result.ReleaseURL)
 	switch {
 	case result.Development:
-		message := fmt.Sprintf("Current version %s is a development build; latest release is %s", result.Current, result.Latest)
-		if result.ReleaseURL != "" {
-			message += "\nRelease: " + result.ReleaseURL
+		message := fmt.Sprintf("Current version %s is a development build; latest release is %s", current, latest)
+		if releaseURL != "" {
+			message += "\nRelease: " + releaseURL
 		}
 		return message
 	case result.Updated:
-		message := fmt.Sprintf("Updated bmark-tui %s -> %s", result.Current, result.Latest)
+		message := fmt.Sprintf("Updated bmark-tui %s -> %s", current, latest)
 		if result.InstallPath != "" {
-			message += " (" + result.InstallPath + ")"
+			message += " (" + sanitize.Line(result.InstallPath) + ")"
 		}
 		return message
 	case result.NewerThanLatest:
-		if result.Latest != "" {
-			return fmt.Sprintf("bmark-tui %s is newer than the latest release (%s)", result.Current, result.Latest)
+		if latest != "" {
+			return fmt.Sprintf("bmark-tui %s is newer than the latest release (%s)", current, latest)
 		}
-		return fmt.Sprintf("bmark-tui %s is newer than the latest release", result.Current)
+		return fmt.Sprintf("bmark-tui %s is newer than the latest release", current)
 	default:
-		return fmt.Sprintf("bmark-tui %s is up to date", result.Current)
+		return fmt.Sprintf("bmark-tui %s is up to date", current)
 	}
 }
 
 // UpgradeCheckError formats a failed update check.
 func UpgradeCheckError(err error) string {
-	return fmt.Sprintf("Failed to check for updates: %v", err)
+	return fmt.Sprintf("Failed to check for updates: %s", errLine(err))
 }
 
 // UpgradeError formats a failed upgrade.
 func UpgradeError(err error) string {
-	return fmt.Sprintf("Failed to upgrade: %v", err)
+	return fmt.Sprintf("Failed to upgrade: %s", errLine(err))
 }
 
 // UpgradeRestartHint is shown after a successful install when the process
@@ -287,5 +301,9 @@ func Lines(message string) []string {
 	if trimmed == "" {
 		return nil
 	}
-	return strings.Split(trimmed, "\n")
+	parts := strings.Split(trimmed, "\n")
+	for i := range parts {
+		parts[i] = sanitize.Line(parts[i])
+	}
+	return parts
 }

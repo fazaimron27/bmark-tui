@@ -703,6 +703,84 @@ func TestInstallArchiveBinaryReadOnlyDir(t *testing.T) {
 	}
 }
 
+func TestExtractBinaryDecompressionCap(t *testing.T) {
+	archive := makeTarGz(t, map[string]string{
+		"README.md": strings.Repeat("a", 2048),
+		"bmark-tui": "new binary",
+	})
+	archivePath := filepath.Join(t.TempDir(), "bmark-tui_0.3.0_linux_amd64.tar.gz")
+	if err := os.WriteFile(archivePath, archive, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	var dst bytes.Buffer
+	err := extractBinaryWithLimit(archivePath, "bmark-tui_0.3.0_linux_amd64.tar.gz", &dst, 512)
+	if err == nil || !strings.Contains(err.Error(), "when decompressed") {
+		t.Fatalf("extractBinaryWithLimit() error = %v, want decompression cap", err)
+	}
+	if dst.Len() != 0 {
+		t.Fatalf("extractBinaryWithLimit() wrote %d bytes past cap", dst.Len())
+	}
+}
+
+func TestInstallArchiveBinaryCanceled(t *testing.T) {
+	archive := makeTarGz(t, map[string]string{"bmark-tui": "new binary"})
+	archivePath := filepath.Join(t.TempDir(), "bmark-tui_0.3.0_linux_amd64.tar.gz")
+	if err := os.WriteFile(archivePath, archive, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exe := writeFakeExecutable(t, "old binary")
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	err := installArchiveBinaryForGOOS(ctx, "linux", exe, archivePath, "bmark-tui_0.3.0_linux_amd64.tar.gz")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("installArchiveBinaryForGOOS() error = %v, want context.Canceled", err)
+	}
+	got, readErr := os.ReadFile(exe)
+	if readErr != nil {
+		t.Fatal(readErr)
+	}
+	if string(got) != "old binary" {
+		t.Fatalf("binary changed after cancellation: %q", got)
+	}
+	assertNoUpgradeTemps(t, filepath.Dir(exe))
+}
+
+func TestInstallArchiveBinaryUsesInjectedGOOS(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX executable mode is not enforced on Windows")
+	}
+	archive := makeTarGz(t, map[string]string{"bmark-tui": "new binary"})
+	archivePath := filepath.Join(t.TempDir(), "bmark-tui_0.3.0_linux_amd64.tar.gz")
+	if err := os.WriteFile(archivePath, archive, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	windowsExe := writeFakeExecutable(t, "old binary")
+	if err := installArchiveBinaryForGOOS(context.Background(), "windows", windowsExe, archivePath, "bmark-tui_0.3.0_linux_amd64.tar.gz"); err != nil {
+		t.Fatalf("windows install error = %v", err)
+	}
+	info, err := os.Stat(windowsExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o111 != 0 {
+		t.Fatalf("windows install mode = %v, want non-executable temp mode", info.Mode())
+	}
+
+	linuxExe := writeFakeExecutable(t, "old binary")
+	if err := installArchiveBinaryForGOOS(context.Background(), "linux", linuxExe, archivePath, "bmark-tui_0.3.0_linux_amd64.tar.gz"); err != nil {
+		t.Fatalf("linux install error = %v", err)
+	}
+	info, err = os.Stat(linuxExe)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if info.Mode().Perm()&0o111 == 0 {
+		t.Fatalf("linux install mode = %v, want executable", info.Mode())
+	}
+}
+
 func TestDownloadBytesLimit(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		_, _ = w.Write([]byte("0123456789"))

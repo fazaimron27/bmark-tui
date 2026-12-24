@@ -355,3 +355,28 @@ func TestUpgradeKeyFromDetailAndHelp(t *testing.T) {
 		t.Fatalf("help missing upgrade binding:\n%s", help)
 	}
 }
+
+func TestWaitUpgradeMsgHonorsContext(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	progressCh := make(chan string)
+	doneCh := make(chan upgradeDoneMsg)
+	msg := waitUpgradeMsg(ctx, 42, progressCh, doneCh)()
+	done, ok := msg.(upgradeDoneMsg)
+	if !ok {
+		t.Fatalf("waitUpgradeMsg() message = %T, want upgradeDoneMsg", msg)
+	}
+	if done.runID != 42 || !errors.Is(done.err, context.Canceled) {
+		t.Fatalf("waitUpgradeMsg() done = %+v, want canceled run 42", done)
+	}
+
+	// A live context still delivers progress messages.
+	liveCtx, liveCancel := context.WithCancel(context.Background())
+	defer liveCancel()
+	buffered := make(chan string, 1)
+	buffered <- "Downloading..."
+	msg = waitUpgradeMsg(liveCtx, 7, buffered, doneCh)()
+	if progress, ok := msg.(upgradeProgressMsg); !ok || progress.runID != 7 || progress.line != "Downloading..." {
+		t.Fatalf("waitUpgradeMsg() message = %#v, want progress", msg)
+	}
+}

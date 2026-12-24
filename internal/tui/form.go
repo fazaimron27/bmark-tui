@@ -9,6 +9,7 @@ import (
 	"github.com/fazaimron27/bmark-tui/internal/errs"
 	"github.com/fazaimron27/bmark-tui/internal/errtext"
 	"github.com/fazaimron27/bmark-tui/internal/model"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 )
 
 type formKind int
@@ -265,7 +266,7 @@ func (m *Model) renderInput(ti textinput.Model) string {
 		if value == "" && ti.Placeholder != "" {
 			value = ti.Placeholder
 		}
-		return ti.Prompt + value
+		return ti.Prompt + sanitize.Line(value)
 	}
 	return ti.View()
 }
@@ -278,7 +279,7 @@ func (m *Model) formLines(width, height int) []string {
 	innerW := cardInnerWidth(width)
 	lines := make([]string, 0, 18)
 	if form.kind == formEdit {
-		lines = append(lines, m.theme.mutedText(truncateDisplay("Editing "+form.oldAlias, innerW)))
+		lines = append(lines, m.theme.mutedText(truncateDisplay("Editing "+sanitize.Line(form.oldAlias), innerW)))
 	}
 	labels := []string{"short_alias", "original_url", "tags"}
 	for i, label := range labels {
@@ -300,12 +301,12 @@ func (m *Model) formLines(width, height int) []string {
 		lines = append(lines, labelLine)
 		lines = append(lines, m.cardInputLine(m.renderInput(form.inputs[i]), innerW))
 		if errMsg := form.fieldErrors[formFields[i]]; errMsg != "" {
-			lines = append(lines, m.theme.errorText(truncateDisplay("  error: "+errMsg, innerW)))
+			lines = append(lines, m.theme.errorText(truncateDisplay("  error: "+sanitize.Line(errMsg), innerW)))
 		}
 	}
 	if form.banner != "" {
 		lines = append(lines, "")
-		for _, line := range wrapWords("Error: "+form.banner, innerW) {
+		for _, line := range wrapWords("Error: "+sanitize.Line(form.banner), innerW) {
 			lines = append(lines, m.theme.errorText(line))
 		}
 		if form.notFound {

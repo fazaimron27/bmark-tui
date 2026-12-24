@@ -67,10 +67,11 @@ You need Go 1.26 or newer.
 
 ```bash
 make build
-./bin/bmark-tui --version
+./bmark-tui --version
 ```
 
-This produces a single static binary at `bin/bmark-tui`. You can also install
+This produces a single static binary at `./bmark-tui` in the repository root
+(ignored by git). You can also install
 it with:
 
 ```bash
@@ -156,7 +157,7 @@ See `.env.example` for an example file.
 | Variable | What it does |
 |---|---|
 | `BMARK_TUI_DB_PATH` | Use a different database file |
-| `TURSO_DATABASE_URL` | Your Turso database URL (`libsql://` is accepted and converted to `https://`) |
+| `TURSO_DATABASE_URL` | Your Turso database URL (`libsql://` is accepted and converted to `https://`; plaintext `http://` is only allowed for loopback hosts) |
 | `TURSO_AUTH_TOKEN` | Your Turso access token |
 | `BMARK_TUI_SYNC_KEY` | Optional passphrase for encrypting synced bookmarks |
 
@@ -392,6 +393,10 @@ bmark-tui sync
   other devices. `bmark-tui purge` permanently removes those deleted entries.
   If Turso is configured, purge cleans the remote first, then the local
   database.
+- Use `https://` or `libsql://` for remote Turso URLs. Plaintext `http://` is
+  rejected for non-loopback hosts so credentials and bookmark data are never
+  sent unencrypted over a network (loopback HTTP remains available for local
+  testing).
 - If you turn on encryption after some bookmarks were already stored remotely
   in plain text, the next sync encrypts them.
 
@@ -413,8 +418,9 @@ What stays private and what does not:
   `updated_at`, `deleted_at` (deletion markers), plus database structure and
   row counts
 - **Not encrypted locally:** your local database file and JSON backups/exports
-  are stored in plain text. Protect them with file permissions or disk
-  encryption.
+  are stored in plain text. `bmark-tui` restricts the database, backup
+  directory, and backup files to owner-only permissions, but you should still
+  use disk encryption and protect copies.
 
 Important:
 
@@ -434,7 +440,10 @@ problem.
   the file if it already exists.
 - `bmark-tui backup --dir <folder>` writes the same kind of file with a
   timestamped name such as `bmark-tui-backup-20261224-100000.json` (UTC time).
-  The default folder is `backups`.
+  The default folder is `backups`. If that filename already exists, a suffix
+  such as `-2` is added before `.json` so earlier backups are not overwritten.
+- Backup and export files are written atomically with owner-only (`0600`)
+  permissions, and newly created backup/export directories use `0700`.
 - `bmark-tui import <file>` accepts either a JSON array of bookmarks or an
   object with a `links` array, including files created by `export` or `backup`.
 
@@ -445,8 +454,8 @@ Import modes:
 - `--dry-run` shows a preview and counts without changing your database.
 
 Malformed entries and invalid files produce clear error messages instead of
-crashing. During a real import, the changes are applied together, so a failure
-does not leave a half-finished import.
+crashing. Import files are limited to 64 MiB. During a real import, the changes
+are applied together, so a failure does not leave a half-finished import.
 
 ## Migrating from the Elixir version
 
@@ -601,6 +610,7 @@ not include the old `mix bmark` commands.
 - [`CHANGELOG.md`](CHANGELOG.md) — release history and intentional changes
 - [`MIGRATION.md`](MIGRATION.md) — switching from the Elixir version and rolling back
 - [`SECURITY.md`](SECURITY.md) — security model and vulnerability reporting
+- [`RELEASING.md`](RELEASING.md) — release checklist, tagging, and verification
 - [`CONTRIBUTING.md`](CONTRIBUTING.md) — development setup, project layout, and testing
 
 ## Development
@@ -608,7 +618,7 @@ not include the old `mix bmark` commands.
 If you want to build or contribute:
 
 ```bash
-make build             # build a static binary at bin/bmark-tui
+make build             # build a static binary at ./bmark-tui
 make test              # run the test suite
 make test-race         # run tests with the race detector
 make smoke             # run binary smoke tests

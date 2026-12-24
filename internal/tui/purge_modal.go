@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/fazaimron27/bmark-tui/internal/errtext"
+	"github.com/fazaimron27/bmark-tui/internal/sanitize"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
 )
 
@@ -228,7 +229,7 @@ func (m *Model) purgeModalHeaderLines() []string {
 	case !state.tombstonesLoaded:
 		lines = append(lines, m.theme.mutedText("Local tombstones: loading..."))
 	case state.tombstoneErr != nil:
-		lines = append(lines, m.theme.errorText("Local tombstones: unavailable ("+state.tombstoneErr.Error()+")"))
+		lines = append(lines, m.theme.errorText("Local tombstones: unavailable ("+sanitize.Line(state.tombstoneErr.Error())+")"))
 	default:
 		lines = append(lines, m.theme.mutedText("Local tombstones: "+itoa(state.tombstoneCount)))
 	}
@@ -236,11 +237,11 @@ func (m *Model) purgeModalHeaderLines() []string {
 	case configLoading:
 		lines = append(lines, m.theme.mutedText("Remote: checking configuration..."))
 	case configConfigured:
-		lines = append(lines, m.theme.mutedText("Remote: configured ("+state.configHost+")"))
+		lines = append(lines, m.theme.mutedText("Remote: configured ("+sanitize.Line(state.configHost)+")"))
 	case configNotConfigured:
 		lines = append(lines, m.theme.mutedText("Remote: not configured (local-only purge)"))
 	case configError:
-		lines = append(lines, m.theme.errorText("Remote: configuration error: "+state.configErr.Error()))
+		lines = append(lines, m.theme.errorText("Remote: configuration error: "+sanitize.Line(state.configErr.Error())))
 	}
 	dryLabel := "off"
 	if state.dryRun {

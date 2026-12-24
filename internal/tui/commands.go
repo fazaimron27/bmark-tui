@@ -243,13 +243,15 @@ func checkUpdateCmd(ctx context.Context, svc update.Service, currentVersion stri
 	}
 }
 
-func waitUpgradeMsg(runID uint64, progressCh <-chan string, doneCh <-chan upgradeDoneMsg) tea.Cmd {
+func waitUpgradeMsg(ctx context.Context, runID uint64, progressCh <-chan string, doneCh <-chan upgradeDoneMsg) tea.Cmd {
 	return func() tea.Msg {
 		select {
 		case line := <-progressCh:
 			return upgradeProgressMsg{runID: runID, line: line}
 		case done := <-doneCh:
 			return done
+		case <-ctx.Done():
+			return upgradeDoneMsg{runID: runID, err: ctx.Err()}
 		}
 	}
 }
@@ -265,7 +267,7 @@ func startUpgradeRunCmd(runCtx context.Context, svc update.Service, currentVersi
 			})
 			doneCh <- upgradeDoneMsg{runID: runID, result: result, err: err}
 		}()
-		return waitUpgradeMsg(runID, progressCh, doneCh)()
+		return waitUpgradeMsg(runCtx, runID, progressCh, doneCh)()
 	}
 }
 

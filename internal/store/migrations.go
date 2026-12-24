@@ -99,6 +99,8 @@ func (s *Store) applyMigration(ctx context.Context, m migration) error {
 		return fmt.Errorf("check migration %d (%s): %w", m.version, m.name, err)
 	}
 	if existing > 0 {
+		// Another process applied this migration after our initial read.
+		// Roll back the empty transaction and treat the migration as done.
 		return nil
 	}
 

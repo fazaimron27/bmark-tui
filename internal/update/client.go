@@ -30,6 +30,7 @@ const (
 	maxReleaseBody         = 2 << 20
 	maxChecksumsSize       = 1 << 20
 	maxArchiveSize         = 256 << 20
+	maxDecompressedSize    = 256 << 20
 	maxBinarySize          = 256 << 20
 	apiRequestTimeout      = 30 * time.Second
 	defaultDownloadTimeout = 10 * time.Minute
@@ -256,7 +257,7 @@ func (c *Client) Upgrade(ctx context.Context, currentVersion string, onProgress 
 	}
 
 	progress("Installing to " + exePath + "...")
-	if err := installArchiveBinary(exePath, archivePath, assetName); err != nil {
+	if err := installArchiveBinaryForGOOS(ctx, goos, exePath, archivePath, assetName); err != nil {
 		return result, err
 	}
 
@@ -453,6 +454,13 @@ func (c *Client) executablePath() (string, error) {
 }
 
 func installArchiveBinary(executable, archivePath, assetName string) error {
+	return installArchiveBinaryForGOOS(context.Background(), runtime.GOOS, executable, archivePath, assetName)
+}
+
+func installArchiveBinaryForGOOS(ctx context.Context, goos, executable, archivePath, assetName string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	dir := filepath.Dir(executable)
 	tmp, err := os.CreateTemp(dir, ".bmark-tui-upgrade-*")
 	if err != nil {
@@ -470,8 +478,14 @@ func installArchiveBinary(executable, archivePath, assetName string) error {
 		}
 	}()
 
+	if err := ctx.Err(); err != nil {
+		return err
+	}
 	if err := extractBinary(archivePath, assetName, tmp); err != nil {
 		return fmt.Errorf("failed to extract %s: %w", assetName, err)
+	}
+	if err := ctx.Err(); err != nil {
+		return err
 	}
 	if err := tmp.Sync(); err != nil {
 		return fmt.Errorf("failed to sync new binary: %w", err)
@@ -479,13 +493,17 @@ func installArchiveBinary(executable, archivePath, assetName string) error {
 	if err := tmp.Close(); err != nil {
 		return fmt.Errorf("failed to close new binary: %w", err)
 	}
-	if runtime.GOOS != "windows" {
+	if goos != "windows" {
 		if err := os.Chmod(tmpName, 0o755); err != nil {
 			return fmt.Errorf("failed to set executable permissions: %w", err)
 		}
 	}
 
-	if runtime.GOOS == "windows" {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+
+	if goos == "windows" {
 		backup := fmt.Sprintf("%s.old.%d", executable, time.Now().UnixNano())
 		_ = os.Remove(backup)
 		if err := os.Rename(executable, backup); err != nil {
@@ -509,6 +527,10 @@ func installArchiveBinary(executable, archivePath, assetName string) error {
 }
 
 func extractBinary(archivePath, assetName string, dst io.Writer) error {
+	return extractBinaryWithLimit(archivePath, assetName, dst, maxDecompressedSize)
+}
+
+func extractBinaryWithLimit(archivePath, assetName string, dst io.Writer, maxDecompressed int64) error {
 	isZip := strings.HasSuffix(strings.ToLower(assetName), ".zip")
 	binaryName := "bmark-tui"
 	if isZip {
@@ -554,7 +576,7 @@ func extractBinary(archivePath, assetName string, dst io.Writer) error {
 		return err
 	}
 	defer func() { _ = gz.Close() }()
-	tr := tar.NewReader(gz)
+	tr := tar.NewReader(&cappedReader{r: gz, remaining: maxDecompressed, limit: maxDecompressed})
 	for {
 		hdr, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -579,6 +601,29 @@ func extractBinary(archivePath, assetName string, dst io.Writer) error {
 		return nil
 	}
 	return fmt.Errorf("archive does not contain %s", binaryName)
+}
+
+type cappedReader struct {
+	r         io.Reader
+	remaining int64
+	limit     int64
+}
+
+func (c *cappedReader) Read(p []byte) (int, error) {
+	if c.remaining <= 0 {
+		var probe [1]byte
+		n, err := c.r.Read(probe[:])
+		if n > 0 {
+			return 0, fmt.Errorf("archive exceeds %d bytes when decompressed", c.limit)
+		}
+		return 0, err
+	}
+	if int64(len(p)) > c.remaining {
+		p = p[:c.remaining]
+	}
+	n, err := c.r.Read(p)
+	c.remaining -= int64(n)
+	return n, err
 }
 
 func copyLimited(dst io.Writer, src io.Reader, limit int64) (int64, error) {

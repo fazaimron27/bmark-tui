@@ -1,7 +1,6 @@
 package backup
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
 	"os"
@@ -28,9 +27,19 @@ type exportPayload struct {
 
 // ExportToFile writes all live links to path as pretty-printed JSON, creating
 // parent directories as needed, and returns the number of exported links.
+//
+// The file is written atomically through a temporary file in the destination
+// directory and renamed into place with 0600 permissions so partial exports
+// are never left behind and bookmark data is not world-readable.
 func ExportToFile(ctx context.Context, st *store.Store, path string) (int, error) {
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
 	links, err := st.ListLinks(ctx, store.Filter{})
 	if err != nil {
+		return 0, err
+	}
+	if err := ctx.Err(); err != nil {
 		return 0, err
 	}
 
@@ -50,22 +59,54 @@ func ExportToFile(ctx context.Context, st *store.Store, path string) (int, error
 		Links:         exported,
 	}
 
-	var buffer bytes.Buffer
-	encoder := json.NewEncoder(&buffer)
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+
+	dir := filepath.Dir(path)
+	if dir != "" && dir != "." {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			return 0, err
+		}
+	}
+	if dir == "" {
+		dir = "."
+	}
+
+	tmp, err := os.CreateTemp(dir, ".bmark-tui-export-*")
+	if err != nil {
+		return 0, err
+	}
+	tmpName := tmp.Name()
+	cleanup := true
+	defer func() {
+		if cleanup {
+			_ = tmp.Close()
+			_ = os.Remove(tmpName)
+		}
+	}()
+
+	encoder := json.NewEncoder(tmp)
 	encoder.SetEscapeHTML(false)
 	encoder.SetIndent("", "  ")
 	if err := encoder.Encode(payload); err != nil {
 		return 0, err
 	}
-	data := buffer.Bytes()
-
-	if dir := filepath.Dir(path); dir != "" && dir != "." {
-		if err := os.MkdirAll(dir, 0o755); err != nil {
-			return 0, err
-		}
-	}
-	if err := os.WriteFile(path, data, 0o644); err != nil {
+	if err := tmp.Sync(); err != nil {
 		return 0, err
 	}
+	if err := tmp.Chmod(0o600); err != nil {
+		return 0, err
+	}
+	if err := tmp.Close(); err != nil {
+		return 0, err
+	}
+	if err := ctx.Err(); err != nil {
+		return 0, err
+	}
+	if err := os.Rename(tmpName, path); err != nil {
+		return 0, err
+	}
+	cleanup = false
 	return len(links), nil
 }

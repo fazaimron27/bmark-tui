@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"reflect"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -43,7 +44,7 @@ func TestNormalCommand(t *testing.T) {
 		{
 			name: "windows",
 			goos: "windows",
-			want: Command{Name: "cmd", Args: []string{"/c", "start", "", url}},
+			want: Command{Name: "rundll32", Args: []string{"url.dll,FileProtocolHandler", url}},
 		},
 		{
 			name: "linux",
@@ -105,10 +106,10 @@ func TestIncognitoCandidates(t *testing.T) {
 			name: "windows",
 			goos: "windows",
 			want: []Command{
-				{Name: "cmd", Args: []string{"/c", "start", "", "chrome", "--incognito", url}},
-				{Name: "cmd", Args: []string{"/c", "start", "", "msedge", "--inprivate", url}},
-				{Name: "cmd", Args: []string{"/c", "start", "", "brave", "--incognito", url}},
-				{Name: "cmd", Args: []string{"/c", "start", "", "firefox", "--private-window", url}},
+				{Name: "chrome", Args: []string{"--incognito", url}},
+				{Name: "msedge", Args: []string{"--inprivate", url}},
+				{Name: "brave", Args: []string{"--incognito", url}},
+				{Name: "firefox", Args: []string{"--private-window", url}},
 			},
 		},
 		{
@@ -200,17 +201,27 @@ func TestIncognitoCommand(t *testing.T) {
 		}
 	})
 
-	t.Run("windows uses first candidate when cmd exists", func(t *testing.T) {
+	t.Run("windows picks first installed browser", func(t *testing.T) {
 		t.Parallel()
 
-		lookPath, _ := fakeLookPath("cmd")
+		lookPath, _ := fakeLookPath("firefox")
 		got, err := IncognitoCommand(url, "windows", lookPath)
 		if err != nil {
 			t.Fatalf("IncognitoCommand() error = %v", err)
 		}
-		want := Command{Name: "cmd", Args: []string{"/c", "start", "", "chrome", "--incognito", url}}
+		want := Command{Name: "firefox", Args: []string{"--private-window", url}}
 		if !reflect.DeepEqual(got, want) {
 			t.Fatalf("IncognitoCommand() = %#v, want %#v", got, want)
+		}
+	})
+
+	t.Run("windows without browser", func(t *testing.T) {
+		t.Parallel()
+
+		lookPath, _ := fakeLookPath()
+		_, err := IncognitoCommand(url, "windows", lookPath)
+		if !errors.Is(err, ErrNoSupportedBrowser) {
+			t.Fatalf("IncognitoCommand() error = %v, want ErrNoSupportedBrowser", err)
 		}
 	})
 
@@ -485,4 +496,126 @@ func TestDefaultClipboard(t *testing.T) {
 			t.Fatalf("Copy() error = %v, want ErrClipboardTimeout", err)
 		}
 	})
+}
+
+func TestRunWithInputDoesNotWaitForInheritedPipes(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell background-child behavior")
+	}
+
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+
+	start := time.Now()
+	// The background child inherits stdout/stderr and outlives the shell, like
+	// wl-copy/xclip do when they fork to keep owning the clipboard.
+	output, err := runWithInput(ctx, "sh", []string{"-c", "(sleep 3) & printf copied"}, "ignored")
+	if err != nil {
+		t.Fatalf("runWithInput() error = %v", err)
+	}
+	if output != "copied" {
+		t.Fatalf("runWithInput() output = %q, want %q", output, "copied")
+	}
+	if elapsed := time.Since(start); elapsed > 2*time.Second {
+		t.Fatalf("runWithInput() waited %s for background child, want prompt return", elapsed)
+	}
+}
+
+func TestNormalCommandWindowsDoesNotUseShell(t *testing.T) {
+	t.Parallel()
+
+	url := "https://example.com/?a=1&calc"
+	cmd := NormalCommand(url, "windows")
+	if cmd.Name == "cmd" || cmd.Name == "cmd.exe" {
+		t.Fatalf("NormalCommand(windows) = %#v, must not invoke cmd.exe", cmd)
+	}
+	if !reflect.DeepEqual(cmd.Args, []string{"url.dll,FileProtocolHandler", url}) {
+		t.Fatalf("NormalCommand(windows) args = %#v", cmd.Args)
+	}
+}
+
+func TestIncognitoOpenFallsBackAcrossCandidates(t *testing.T) {
+	t.Parallel()
+
+	const url = "https://example.com"
+	lookPath, _ := fakeLookPath("open")
+	var calls [][]string
+	run := func(_ context.Context, name string, args ...string) (string, error) {
+		calls = append(calls, append([]string{name}, args...))
+		if len(calls) == 1 {
+			return "Chrome not found", errors.New("exit status 1")
+		}
+		return "", nil
+	}
+	opener := DefaultOpener{GOOS: "darwin", LookPath: lookPath, Run: run}
+	if err := opener.Open(context.Background(), url, true); err != nil {
+		t.Fatalf("Open() error = %v", err)
+	}
+	if len(calls) != 2 {
+		t.Fatalf("calls = %#v, want 2 candidates tried", calls)
+	}
+	if calls[1][0] != "/usr/bin/open" || !strings.Contains(strings.Join(calls[1], " "), "Brave Browser") {
+		t.Fatalf("second call = %#v, want Brave fallback", calls[1])
+	}
+}
+
+func TestClipboardCommandForDisplay(t *testing.T) {
+	t.Parallel()
+
+	lookPath, _ := fakeLookPath("wl-copy", "xclip")
+
+	wayland, err := clipboardCommandForDisplay("linux", lookPath, true)
+	if err != nil {
+		t.Fatalf("wayland selection error = %v", err)
+	}
+	if wayland.Name != "wl-copy" {
+		t.Fatalf("wayland selection = %#v, want wl-copy", wayland)
+	}
+
+	x11, err := clipboardCommandForDisplay("linux", lookPath, false)
+	if err != nil {
+		t.Fatalf("x11 selection error = %v", err)
+	}
+	want := Command{Name: "xclip", Args: []string{"-selection", "clipboard"}}
+	if !reflect.DeepEqual(x11, want) {
+		t.Fatalf("x11 selection = %#v, want %#v", x11, want)
+	}
+
+	onlyWayland, _ := fakeLookPath("wl-copy")
+	fallback, err := clipboardCommandForDisplay("linux", onlyWayland, false)
+	if err != nil || fallback.Name != "wl-copy" {
+		t.Fatalf("x11 fallback with only wl-copy = (%#v, %v), want wl-copy", fallback, err)
+	}
+}
+
+func TestRunLauncherDetachesLongRunningProcess(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell behavior")
+	}
+
+	start := time.Now()
+	output, err := runLauncher(context.Background(), 100*time.Millisecond, "sh", "-c", "sleep 3")
+	if err != nil {
+		t.Fatalf("runLauncher() error = %v", err)
+	}
+	if output != "" {
+		t.Fatalf("runLauncher() output = %q, want empty", output)
+	}
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("runLauncher() waited %s, want detach after grace", elapsed)
+	}
+}
+
+func TestRunLauncherReportsImmediateFailure(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("POSIX shell behavior")
+	}
+
+	output, err := runLauncher(context.Background(), time.Second, "sh", "-c", "printf boom >&2; exit 3")
+	if err == nil {
+		t.Fatal("runLauncher() error = nil, want failure")
+	}
+	if !strings.Contains(output, "boom") {
+		t.Fatalf("runLauncher() output = %q, want stderr", output)
+	}
 }

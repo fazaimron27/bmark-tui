@@ -49,6 +49,11 @@ type normalizedEntry struct {
 	VisitCount  int
 }
 
+// MaxImportSize caps the size of an import file so a malformed or hostile
+// input cannot exhaust memory. Exports are small JSON documents; 64 MiB leaves
+// ample headroom while remaining bounded.
+const MaxImportSize = 64 << 20 // 64 MiB
+
 // ImportFromFile reads a JSON export (array or {"links": [...]}) and imports
 // its entries. Real imports run in a single transaction; dry runs write nothing
 // and include preview rows.
@@ -60,8 +65,11 @@ func ImportFromFile(ctx context.Context, st *store.Store, path string, opts Impo
 	if mode != "skip" && mode != "upsert" {
 		return ImportResult{}, fmt.Errorf("%w: invalid import mode %q", errs.ErrInvalidInput, mode)
 	}
+	if err := ctx.Err(); err != nil {
+		return ImportResult{}, err
+	}
 
-	entries, err := readEntries(path)
+	entries, err := readEntries(ctx, path)
 	if err != nil {
 		return ImportResult{}, err
 	}
@@ -85,7 +93,10 @@ func ImportFromFile(ctx context.Context, st *store.Store, path string, opts Impo
 	return result, nil
 }
 
-func readEntries(path string) ([]any, error) {
+func readEntries(ctx context.Context, path string) ([]any, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, err
+	}
 	info, err := os.Stat(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
@@ -96,12 +107,30 @@ func readEntries(path string) ([]any, error) {
 	if info.IsDir() {
 		return nil, errs.ErrInvalidFile
 	}
+	if info.Size() > MaxImportSize {
+		return nil, fmt.Errorf("import file exceeds %d MiB limit", MaxImportSize>>20)
+	}
 
-	content, err := os.ReadFile(path)
+	f, err := os.Open(path)
 	if err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, errs.ErrFileNotFound
 		}
+		return nil, err
+	}
+	defer func() { _ = f.Close() }()
+
+	content, err := io.ReadAll(io.LimitReader(f, MaxImportSize+1))
+	if err != nil {
+		if errors.Is(err, fs.ErrNotExist) {
+			return nil, errs.ErrFileNotFound
+		}
+		return nil, err
+	}
+	if len(content) > MaxImportSize {
+		return nil, fmt.Errorf("import file exceeds %d MiB limit", MaxImportSize>>20)
+	}
+	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
 	return decodeEntries(content)
@@ -143,6 +172,9 @@ func runImport(ctx context.Context, st *store.Store, entries []any, mode string,
 	seen := make(map[string]bool)
 
 	for _, raw := range entries {
+		if err := ctx.Err(); err != nil {
+			return ImportResult{}, err
+		}
 		entry, ok := raw.(map[string]any)
 		if !ok {
 			result.Failed++
@@ -154,6 +186,15 @@ func runImport(ctx context.Context, st *store.Store, entries []any, mode string,
 		if !ok {
 			result.Failed++
 			result.Preview = append(result.Preview, previewFromRaw("failed", entry))
+			continue
+		}
+		// Validate up front so dry-run previews and real imports classify
+		// invalid entries identically (failed, never create/update/skip).
+		if err := model.ValidateLink(attrs.ShortAlias, attrs.OriginalURL, attrs.Tags); err != nil {
+			result.Failed++
+			if dryRun {
+				result.Preview = append(result.Preview, previewRow("failed", attrs))
+			}
 			continue
 		}
 

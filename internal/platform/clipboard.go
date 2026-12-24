@@ -3,14 +3,23 @@ package platform
 import (
 	"context"
 	"fmt"
-	"os/exec"
+	"os"
 	"runtime"
 	"strings"
 	"time"
 )
 
-// ClipboardCommand selects the clipboard tool for goos using lookPath.
+// ClipboardCommand selects the clipboard tool for goos using lookPath,
+// preferring wl-copy on Linux. Use clipboardCommandForDisplay when the active
+// display server is known.
 func ClipboardCommand(goos string, lookPath LookPathFunc) (Command, error) {
+	return clipboardCommandForDisplay(goos, lookPath, true)
+}
+
+// clipboardCommandForDisplay selects a clipboard tool for goos. On Linux,
+// wayland controls whether wl-copy or xclip is preferred so an X11 session with
+// wl-copy installed does not fail trying to reach a Wayland compositor.
+func clipboardCommandForDisplay(goos string, lookPath LookPathFunc, wayland bool) (Command, error) {
 	lookPath = orDefaultLookPath(lookPath)
 
 	switch goos {
@@ -19,16 +28,29 @@ func ClipboardCommand(goos string, lookPath LookPathFunc) (Command, error) {
 	case "windows":
 		return Command{Name: "clip"}, nil
 	case "linux":
-		if _, err := lookPath("wl-copy"); err == nil {
-			return Command{Name: "wl-copy"}, nil
+		candidates := []Command{
+			{Name: "xclip", Args: []string{"-selection", "clipboard"}},
+			{Name: "wl-copy"},
 		}
-		if _, err := lookPath("xclip"); err == nil {
-			return Command{Name: "xclip", Args: []string{"-selection", "clipboard"}}, nil
+		if wayland {
+			candidates = []Command{
+				{Name: "wl-copy"},
+				{Name: "xclip", Args: []string{"-selection", "clipboard"}},
+			}
+		}
+		for _, candidate := range candidates {
+			if _, err := lookPath(candidate.Name); err == nil {
+				return candidate, nil
+			}
 		}
 		return Command{}, fmt.Errorf("%w: no wl-copy or xclip", ErrClipboardNotFound)
 	default:
 		return Command{}, fmt.Errorf("%w: %s", ErrClipboardUnsupported, goos)
 	}
+}
+
+func isWaylandSession() bool {
+	return os.Getenv("WAYLAND_DISPLAY") != ""
 }
 
 // RunWithInputFunc runs a command with stdin text and returns combined output.
@@ -50,7 +72,7 @@ func (c DefaultClipboard) Copy(ctx context.Context, text string) error {
 	}
 	lookPath := orDefaultLookPath(c.LookPath)
 
-	cmd, err := ClipboardCommand(goos, lookPath)
+	cmd, err := clipboardCommandForDisplay(goos, lookPath, isWaylandSession())
 	if err != nil {
 		return err
 	}
@@ -84,8 +106,5 @@ func (c DefaultClipboard) Copy(ctx context.Context, text string) error {
 }
 
 func runWithInput(ctx context.Context, name string, args []string, stdin string) (string, error) {
-	cmd := exec.CommandContext(ctx, name, args...)
-	cmd.Stdin = strings.NewReader(stdin)
-	output, err := cmd.CombinedOutput()
-	return string(output), err
+	return runCaptured(ctx, name, args, strings.NewReader(stdin))
 }

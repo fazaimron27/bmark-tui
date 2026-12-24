@@ -30,10 +30,17 @@ sync tokens, passphrases, or personal bookmarks in reports or fixtures.
   remote or a separate migration.
 - Wrong keys, tampered envelopes, and mismatched AAD (alias/field) fail
   decryption without returning partial plaintext.
-- The local SQLite database is not encrypted by `bmark-tui`. Protect it with
-  operating-system file permissions and disk encryption.
-- Backups/exports contain plaintext bookmarks (including tags) and should be
-  protected accordingly.
+- Plaintext `http://` Turso URLs are rejected unless the host is loopback
+  (`localhost`, `127.0.0.0/8`, or `::1`), so credentials and bookmark data are
+  not sent unencrypted over a network. Use `https://` or `libsql://` for remote
+  databases.
+- The local SQLite database is not encrypted by `bmark-tui`, but the database
+  file, WAL/SHM sidecars, and its directory are restricted to owner-only
+  permissions (`0600`/`0700`). Protect the machine and disk with OS account
+  controls and disk encryption.
+- Backups/exports contain plaintext bookmarks (including tags). Backup files
+  are written atomically with owner-only (`0600`) permissions in an owner-only
+  directory, and imports are capped at 64 MiB. Protect copies accordingly.
 
 ## Update trust model
 
@@ -43,7 +50,8 @@ sync tokens, passphrases, or personal bookmarks in reports or fixtures.
 - The platform archive and `checksums.txt` are downloaded from the same GitHub
   release over HTTPS. The archive's SHA-256 digest must match the entry in
   `checksums.txt` before the running executable is replaced; a mismatch,
-  missing asset, or extraction error leaves the existing binary untouched.
+  missing asset, extraction error, or cancellation leaves the existing binary
+  untouched. Download and decompressed archive sizes are capped.
 - Release archives and `checksums.txt` are not code-signed. Trust is anchored in
   the GitHub repository account, TLS, and release provenance attestations
   published by the release workflow. You can verify an archive with
