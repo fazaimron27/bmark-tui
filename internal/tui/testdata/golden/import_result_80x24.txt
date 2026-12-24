@@ -1,0 +1,24 @@
+bmark dev                                                                       
+Import | 4 links | sort: alias | [|] loading                                    
+Import result                                                                   
+                                                                                
+Import completed: created=1, updated=1, skipped=1, failed=0                     
+                                                                                
+Press esc/q to close                                                            
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+? all keys | m mode | enter preview/import | esc back/cancel                    

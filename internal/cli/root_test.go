@@ -40,7 +40,7 @@ type cliHarness struct {
 	purgeRunner    purge.Runner
 	isTTY          bool
 	tuiCalls       int
-	runTUI         func(context.Context) error
+	runTUI         func(context.Context, config.Config) error
 	runTUIErr      error
 	goos           string
 	stdin          string
@@ -88,10 +88,10 @@ func (h *cliHarness) runWithStdin(stdin string, args ...string) runResult {
 		IsTTY:       func() bool { return h.isTTY },
 		SyncRunner:  h.syncRunner,
 		PurgeRunner: h.purgeRunner,
-		RunTUI: func(ctx context.Context) error {
+		RunTUI: func(ctx context.Context, cfg config.Config) error {
 			h.tuiCalls++
 			if h.runTUI != nil {
-				return h.runTUI(ctx)
+				return h.runTUI(ctx, cfg)
 			}
 			return h.runTUIErr
 		},
@@ -383,6 +383,27 @@ func TestTUICommand(t *testing.T) {
 		}
 		if result.Stdout != "" || result.Stderr != "" {
 			t.Fatalf("output = (%q, %q), want empty", result.Stdout, result.Stderr)
+		}
+	})
+
+	t.Run("db override passed to TUI", func(t *testing.T) {
+		h := newCLIHarness(t)
+		h.isTTY = true
+		override := filepath.Join(t.TempDir(), "override.sqlite3")
+		var gotPath string
+		h.runTUI = func(_ context.Context, cfg config.Config) error {
+			gotPath = cfg.DBPath
+			return nil
+		}
+		result := h.run("--db", override, "tui")
+		if result.Code != 0 {
+			t.Fatalf("Execute() = %d, want 0 (stdout=%q)", result.Code, result.Stdout)
+		}
+		if gotPath != override {
+			t.Fatalf("TUI DBPath = %q, want %q", gotPath, override)
+		}
+		if h.tuiCalls != 1 {
+			t.Fatalf("TUI calls = %d, want 1", h.tuiCalls)
 		}
 	})
 

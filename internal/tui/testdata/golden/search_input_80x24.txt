@@ -1,0 +1,24 @@
+bmark dev                                                                       
+Search | 4 links | sort: alias | search: al                                     
+Search: al                                                                      
+  ALIAS              URL                             TAGS                 VISITS
+> alpha              https://alpha.example.com/docs  dev,go                    3
+  beta               https://beta.example.com/ver... reading                  12
+  gamma              https://gamma.example.com       -                         0
+  delta              https://delta.example.com/日... dev,日本語                7
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+? all keys | esc back/cancel                                                    

@@ -1,0 +1,24 @@
+bmark dev                                                                       
+Help | 4 links | sort: alias                                                    
+Global                                                                          
+  ?                     Toggle help overlay                                     
+  q                     Quit from list/detail; close read-only modal; cancel    
+                        confirm; types in inputs                                
+  ctrl+c                Cancel in-flight work and quit                          
+  esc                   Back/cancel/close overlay; on list clears active filters
+                        if any                                                  
+                                                                                
+List                                                                            
+  k/up                  Move selection up                                       
+  j/down                Move selection down                                     
+  g/home                Jump to first row                                       
+  G/end                 Jump to last row                                        
+  enter                 Open detail view                                        
+  o                     Open in browser (normal)                                
+  O                     Open in browser (incognito)                             
+  y                     Copy URL to clipboard                                   
+  a                     Add bookmark                                            
+  e                     Edit bookmark                                           
+  d/delete              Delete bookmark (soft; f toggles force)                 
+  /                     Search input (debounced live filter)                    
+? all keys                                                                      

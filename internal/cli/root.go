@@ -32,7 +32,7 @@ type Deps struct {
 	IsTTY       func() bool
 	SyncRunner  sync.Runner
 	PurgeRunner purge.Runner
-	RunTUI      func(ctx context.Context) error
+	RunTUI      func(ctx context.Context, cfg config.Config) error
 	GOOS        string
 }
 
@@ -48,8 +48,10 @@ func DefaultDeps(cfg config.Config) Deps {
 		IsTTY:       platform.IsTTY,
 		SyncRunner:  sync.DefaultRunner{},
 		PurgeRunner: purge.DefaultRunner{},
-		RunTUI:      tui.Run,
-		GOOS:        runtime.GOOS,
+		RunTUI: func(ctx context.Context, cfg config.Config) error {
+			return tui.RunDefault(ctx, cfg, platform.DefaultOpener{}, platform.DefaultClipboard{})
+		},
+		GOOS: runtime.GOOS,
 	}
 }
 
@@ -79,7 +81,10 @@ func (d Deps) withDefaults() Deps {
 		d.PurgeRunner = purge.DefaultRunner{}
 	}
 	if d.RunTUI == nil {
-		d.RunTUI = tui.Run
+		opener, clipboard := d.Opener, d.Clipboard
+		d.RunTUI = func(ctx context.Context, cfg config.Config) error {
+			return tui.RunDefault(ctx, cfg, opener, clipboard)
+		}
 	}
 	if d.GOOS == "" {
 		d.GOOS = runtime.GOOS
@@ -166,7 +171,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 
 	if len(rest) == 0 {
 		if a.deps.IsTTY() {
-			if err := a.deps.RunTUI(ctx); err != nil {
+			if err := a.deps.RunTUI(ctx, a.deps.Config); err != nil {
 				_, _ = fmt.Fprintf(a.stdout, "Failed to launch TUI: %v\n", err)
 				return err
 			}
@@ -283,7 +288,7 @@ func (a *app) run(ctx context.Context, args []string) error {
 			_, _ = fmt.Fprintln(a.stdout, "bmark tui requires an interactive terminal")
 			return errInvalidCommand
 		}
-		if err := a.deps.RunTUI(ctx); err != nil {
+		if err := a.deps.RunTUI(ctx, a.deps.Config); err != nil {
 			_, _ = fmt.Fprintf(a.stdout, "Failed to launch TUI: %v\n", err)
 			return err
 		}

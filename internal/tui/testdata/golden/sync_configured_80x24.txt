@@ -1,0 +1,24 @@
+bmark dev                                                                       
+Sync | 4 links | sort: alias                                                    
+Sync                                                                            
+Remote: configured (demo.turso.io)                                              
+Dry run: on (d to toggle)                                                       
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+Press enter to run, d to toggle dry-run, esc to close                           
+? all keys | d dry-run | enter run | esc cancel/close                           

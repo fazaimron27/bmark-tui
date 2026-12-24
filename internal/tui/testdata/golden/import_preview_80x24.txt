@@ -1,0 +1,24 @@
+bmark dev                                                                       
+Import | 4 links | sort: alias                                                  
+Import preview                                                                  
+Mode: skip (press m to toggle)                                                  
+Dry run import completed: created=1, updated=1, skipped=1, failed=0             
+                                                                                
+  ALIAS              URL                             TAGS                 VISITS
+  import-one         https://example.com/one         imported                  0
+  import-two         https://example.com/two         imported,work             5
+  import-three       https://example.com/three       -                         2
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+Press enter to import, m to toggle mode, esc to cancel, j/k/pgup/pgdn to scroll 
+                                                                                
+                                                                                
+? all keys | m mode | enter preview/import | esc back/cancel                    

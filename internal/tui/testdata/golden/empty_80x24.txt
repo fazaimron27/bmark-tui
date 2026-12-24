@@ -1,0 +1,24 @@
+bmark dev                                                                       
+List | 0 links | sort: alias                                                    
+  ALIAS              URL                             TAGS                 VISITS
+No bookmarks saved yet                                                          
+Press a to add a bookmark                                                       
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+? all keys | q quit | enter detail | a add | e edit | d del | / search | S sync 

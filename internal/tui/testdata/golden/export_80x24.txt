@@ -1,0 +1,24 @@
+bmark dev                                                                       
+Export | 4 links | sort: alias                                                  
+Export links                                                                    
+                                                                                
+File path:                                                                      
+  path/to/export.json                                                           
+                                                                                
+file path cannot be empty                                                       
+                                                                                
+Press enter to export, esc to close                                             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+? all keys | enter submit | esc cancel/close                                    

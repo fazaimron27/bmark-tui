@@ -1,0 +1,24 @@
+bmark dev                                                                       
+Delete bookmark | 4 links | sort: alias                                         
+Delete bookmark                                                                 
+                                                                                
+Alias: alpha                                                                    
+URL:                                                                            
+  https://alpha.example.com/docs                                                
+                                                                                
+Mode: FORCE delete (hard delete now; cannot sync/restore)                       
+WARNING: this cannot be undone or restored.                                     
+                                                                                
+Press f to toggle force delete                                                  
+Press enter/y to confirm, n/esc/q to cancel                                     
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+? all keys | enter confirm | f force | n cancel                                 

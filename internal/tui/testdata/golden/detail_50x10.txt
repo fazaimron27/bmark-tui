@@ -1,0 +1,10 @@
+bmark dev                                         
+Detail | 4 links | sort: alias                    
+Bookmark detail                                   
+                                                  
+Alias: alpha                                      
+URL:                                              
+  https://alpha.example.com/docs                  
+Tags: dev,go                                      
+Visits: 3                                         
+? all keys | q quit | esc back | o open | y cop...

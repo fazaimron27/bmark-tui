@@ -1,0 +1,24 @@
+bmark dev                                                                       
+List | 3 links | sort: alias                                                    
+  ALIAS              URL                             TAGS                 VISITS
+> beta               https://beta.example.com/ver... reading                  12
+  delta              https://delta.example.com/日... dev,日本語                7
+  gamma              https://gamma.example.com       -                         0
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+Removed alias: alpha                                                            
+Restore with: bmark add 'alpha' 'https://alpha.example.com/docs' --tags 'dev,go'
+? all keys | q quit | enter detail | a add | e edit | d del | / search | S sync 

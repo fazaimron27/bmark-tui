@@ -1,0 +1,24 @@
+bmark dev                                                                       
+List | 0 links | sort: alias | search: missing                                  
+  ALIAS              URL                             TAGS                 VISITS
+No bookmarks match your filters                                                 
+Press c to clear filters                                                        
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+? all keys | q quit | enter detail | a add | e edit | d del | / search | S sync 

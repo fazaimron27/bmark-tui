@@ -1,0 +1,24 @@
+bmark dev                                                                       
+Tag filter | 4 links | sort: alias                                              
+Tag filter                                                                      
+> All tags                                                                      
+  dev (2)                                                                       
+  go (1)                                                                        
+  reading (1)                                                                   
+  日本語 (1)                                                                    
+Press enter to apply, esc to cancel                                             
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+? all keys | enter select | esc close                                           
