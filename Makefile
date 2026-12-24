@@ -1,7 +1,7 @@
 .PHONY: build test test-race lint fmt compat-vectors release-snapshot
 
 build:
-	go build -trimpath -o bin/bmark ./cmd/bmark
+	CGO_ENABLED=0 go build -trimpath -o bin/bmark ./cmd/bmark
 
 test:
 	go test ./...
