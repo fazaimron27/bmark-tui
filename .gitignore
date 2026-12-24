@@ -5,8 +5,8 @@
 *.out
 coverage.out
 coverage.html
-/bmark
-/bmark.exe
+/bmark-tui
+/bmark-tui.exe
 
 # Local environment (real exports always win over these files)
 .env

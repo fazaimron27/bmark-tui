@@ -128,4 +128,4 @@ jobs:
           CGO_ENABLED: "0"
           GOOS: ${{ matrix.goos }}
           GOARCH: ${{ matrix.goarch }}
-        run: go build -trimpath -o /tmp/bmark-${{ matrix.goos }}-${{ matrix.goarch }} ./cmd/bmark
+        run: go build -trimpath -o /tmp/bmark-tui-${{ matrix.goos }}-${{ matrix.goarch }} ./cmd/bmark-tui

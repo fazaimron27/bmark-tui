@@ -35,7 +35,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch'
         uses: actions/upload-artifact@v4
         with:
-          name: bmark-snapshot
+          name: bmark-tui-snapshot
           path: dist/*
 
       - name: Run GoReleaser release

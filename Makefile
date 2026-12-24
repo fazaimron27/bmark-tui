@@ -1,11 +1,11 @@
 ELIXIR_REPO ?= ../bmark
-INTEROP_DIR ?= /tmp/bmark-interop
+INTEROP_DIR ?= /tmp/bmark-tui-interop
 GORELEASER ?= goreleaser
 
 .PHONY: build test test-race smoke lint fmt compat-vectors compat-verify release-snapshot
 
 build:
-	CGO_ENABLED=0 go build -trimpath -o bin/bmark ./cmd/bmark
+	CGO_ENABLED=0 go build -trimpath -o bin/bmark-tui ./cmd/bmark-tui
 
 test:
 	go test ./...
@@ -34,7 +34,7 @@ compat-verify:
 
 release-snapshot:
 	$(GORELEASER) release --snapshot --clean
-	@bin=$$(find dist -type f -path '*linux_amd64*/bmark' | head -n 1); \
+	@bin=$$(find dist -type f -path '*linux_amd64*/bmark-tui' | head -n 1); \
 	if [ -z "$$bin" ]; then echo "release snapshot: linux amd64 binary not found" >&2; exit 1; fi; \
 	"$$bin" --version; \
 	if command -v file >/dev/null 2>&1; then \

@@ -1,15 +1,15 @@
 version: 2
 
-project_name: bmark
+project_name: bmark-tui
 
 before:
   hooks:
     - go test ./...
 
 builds:
-  - id: bmark
-    main: ./cmd/bmark
-    binary: bmark
+  - id: bmark-tui
+    main: ./cmd/bmark-tui
+    binary: bmark-tui
     env:
       - CGO_ENABLED=0
     goos: [linux, darwin, windows]
