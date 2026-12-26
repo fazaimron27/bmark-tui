@@ -293,6 +293,8 @@ func (a *app) run(ctx context.Context, args []string) error {
 		}
 		_, _ = io.WriteString(a.stdout, FishScript())
 		return nil
+	case "__complete-aliases":
+		return writeCompletionAliases(ctx, a.deps.Config.DBPath, a.stdout)
 	case "tui":
 		if err := parseTui(commandArgs, a.stdout); err != nil {
 			return err
@@ -312,9 +314,12 @@ func (a *app) run(ctx context.Context, args []string) error {
 	}
 }
 
-// extractGlobalFlags pulls the optional --db and --version global flags out of
-// args before command parsing. Everything after "--" is left untouched so a
-// command can receive literal flag-looking positionals.
+// extractGlobalFlags pulls the optional --db and --version global flags that
+// precede the command. Once the first non-global token (the command or a
+// command-specific flag/positional) is reached, every remaining argument is
+// passed through untouched so values such as `add x url --tags --db` or
+// `edit x --rename --version` are parsed by the command rather than stolen as
+// global flags. Everything after "--" is left untouched as well.
 func extractGlobalFlags(args []string) (rest []string, dbOverride string, hasDB, showVersion bool, err error) {
 	rest = make([]string, 0, len(args))
 	for i := 0; i < len(args); i++ {
@@ -345,7 +350,8 @@ func extractGlobalFlags(args []string) (rest []string, dbOverride string, hasDB,
 			dbOverride = value
 			hasDB = true
 		default:
-			rest = append(rest, arg)
+			rest = append(rest, args[i:]...)
+			return rest, dbOverride, hasDB, showVersion, nil
 		}
 	}
 	return rest, dbOverride, hasDB, showVersion, nil

@@ -401,8 +401,13 @@ func (a *app) backup(ctx context.Context, opts backupOptions) error {
 	}
 	defer func() { _ = st.Close() }()
 
-	path := backup.BuildBackupFilePath(opts.dir, a.deps.Config.NowTime())
-	count, err := backup.ExportToFile(ctx, st, path)
+	dir := backup.DefaultBackupDir
+	if opts.hasDir {
+		dir = opts.dir
+	} else if configured := strings.TrimSpace(a.deps.Config.BackupDir); configured != "" {
+		dir = a.deps.Config.BackupDir
+	}
+	count, path, err := backup.CreateBackup(ctx, st, dir, a.deps.Config.NowTime())
 	if err != nil {
 		_, _ = fmt.Fprintln(a.stdout, errtext.BackupError(err))
 		return err

@@ -37,15 +37,7 @@ function __fish_bmark_tui_direct_needs_subcommand
 end
 
 function __fish_bmark_tui_aliases
-    set -l lines
-
-    set lines (bmark-tui list 2>/dev/null)
-
-    printf '%s\n' $lines \
-    | string match -r '^\| [^|]+ \|' \
-    | string replace -r '^\| ([^|]+) \|.*' '$1' \
-    | string trim \
-    | string match -v 'ALIAS'
+    bmark-tui __complete-aliases 2>/dev/null
 end
 
 complete -c bmark-tui -n '__fish_bmark_tui_direct_needs_subcommand' -f

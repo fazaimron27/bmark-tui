@@ -61,7 +61,6 @@ func (m *Model) updateBackupModal(msg tea.Msg) tea.Cmd {
 			if dir == "" {
 				dir = backup.DefaultBackupDir
 			}
-			path := m.deps.Backup.BuildBackupFilePath(dir, m.deps.Now())
 			state.running = true
 			state.reqID = m.nextReqID()
 			state.result = ""
@@ -69,7 +68,7 @@ func (m *Model) updateBackupModal(msg tea.Msg) tea.Cmd {
 			runCtx, cancel := context.WithCancel(m.ctx)
 			state.cancel = cancel
 			return tea.Batch(
-				exportFileCmd(runCtx, m.deps.Backup, state.reqID, exportBackup, path),
+				createBackupCmd(runCtx, m.deps.Backup, state.reqID, dir, m.deps.Now()),
 				m.spinner.Tick,
 			)
 		}

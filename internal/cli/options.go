@@ -529,7 +529,8 @@ func parseImport(args []string, out io.Writer) (importOptions, error) {
 }
 
 type backupOptions struct {
-	dir string
+	dir    string
+	hasDir bool
 }
 
 func parseBackup(args []string, out io.Writer) (backupOptions, error) {
@@ -543,15 +544,15 @@ func parseBackup(args []string, out io.Writer) (backupOptions, error) {
 		_, _ = fmt.Fprintln(out, "Usage: bmark-tui backup [--dir <directory>]")
 		return backupOptions{}, errInvalidCommand
 	}
-	dir := "backups"
-	if opts.present["dir"] {
-		dir = opts.stringValue("dir")
+	if !opts.present["dir"] {
+		return backupOptions{}, nil
 	}
+	dir := opts.stringValue("dir")
 	if strings.TrimSpace(dir) == "" {
 		_, _ = fmt.Fprintln(out, "--dir cannot be empty")
 		return backupOptions{}, errInvalidCommand
 	}
-	return backupOptions{dir: dir}, nil
+	return backupOptions{dir: dir, hasDir: true}, nil
 }
 
 type dryRunOptions struct {

@@ -1406,6 +1406,111 @@ func TestCompletionCommandDoesNotOpenStore(t *testing.T) {
 	}
 }
 
+func TestCompletionAliasesDoesNotCreateOrMigrateStore(t *testing.T) {
+	type snapshotEntry struct {
+		mode os.FileMode
+		data string
+	}
+	snapshotDir := func(t *testing.T, dir string) map[string]snapshotEntry {
+		t.Helper()
+		entries, err := os.ReadDir(dir)
+		if err != nil {
+			t.Fatalf("read dir %s: %v", dir, err)
+		}
+		out := make(map[string]snapshotEntry, len(entries))
+		for _, entry := range entries {
+			info, err := entry.Info()
+			if err != nil {
+				t.Fatalf("stat %s: %v", entry.Name(), err)
+			}
+			data, err := os.ReadFile(filepath.Join(dir, entry.Name()))
+			if err != nil {
+				t.Fatalf("read %s: %v", entry.Name(), err)
+			}
+			out[entry.Name()] = snapshotEntry{mode: info.Mode(), data: string(data)}
+		}
+		return out
+	}
+	assertSameSnapshot := func(t *testing.T, before, after map[string]snapshotEntry) {
+		t.Helper()
+		if len(before) != len(after) {
+			t.Fatalf("database directory entries changed: before=%v after=%v", before, after)
+		}
+		for name, want := range before {
+			got, ok := after[name]
+			if !ok {
+				t.Fatalf("database directory lost %s", name)
+			}
+			if got != want {
+				t.Fatalf("database file %s changed during completion", name)
+			}
+		}
+	}
+
+	t.Run("missing database stays missing", func(t *testing.T) {
+		h := newCLIHarness(t)
+		result := h.run("__complete-aliases")
+		assertResult(t, result, 0, "", "")
+		if h.dbExists() {
+			t.Fatal("completion aliases created a database file")
+		}
+		if _, err := os.Stat(filepath.Dir(h.dbPath)); !os.IsNotExist(err) {
+			t.Fatalf("completion aliases created database directory (err=%v)", err)
+		}
+	})
+
+	t.Run("existing database lists live aliases without modifying files", func(t *testing.T) {
+		h := newCLIHarness(t)
+		h.createLink("zeta", "https://zeta.example", "", 0)
+		h.createLink("alpha", "https://alpha.example", "", 0)
+		st := h.openStore()
+		if _, err := st.DeleteSoftByAlias(context.Background(), "zeta"); err != nil {
+			t.Fatalf("soft delete: %v", err)
+		}
+		if err := st.Close(); err != nil {
+			t.Fatalf("close store: %v", err)
+		}
+
+		dir := filepath.Dir(h.dbPath)
+		before := snapshotDir(t, dir)
+		result := h.run("__complete-aliases")
+		assertResult(t, result, 0, "alpha\n", "")
+		after := snapshotDir(t, dir)
+		assertSameSnapshot(t, before, after)
+	})
+
+	t.Run("active WAL database lists aliases without creating sidecars", func(t *testing.T) {
+		h := newCLIHarness(t)
+		st := h.openStore()
+		defer func() { _ = st.Close() }()
+		for _, alias := range []string{"beta", "alpha"} {
+			if _, err := st.CreateLink(context.Background(), store.CreateParams{
+				ShortAlias:  alias,
+				OriginalURL: "https://" + alias + ".example",
+			}); err != nil {
+				t.Fatalf("create %s: %v", alias, err)
+			}
+		}
+
+		dir := filepath.Dir(h.dbPath)
+		before := snapshotDir(t, dir)
+		result := h.run("__complete-aliases")
+		assertResult(t, result, 0, "alpha\nbeta\n", "")
+		after := snapshotDir(t, dir)
+		assertSameSnapshot(t, before, after)
+	})
+
+	t.Run("fish script avoids list side effect", func(t *testing.T) {
+		script := FishScript()
+		if strings.Contains(script, "bmark-tui list") {
+			t.Fatal("fish completion still invokes list (would open/migrate the database)")
+		}
+		if !strings.Contains(script, "bmark-tui __complete-aliases") {
+			t.Fatalf("fish completion lost read-only alias helper:\n%s", script)
+		}
+	})
+}
+
 func TestPurgeDefaultRunnerSeam(t *testing.T) {
 	h := newCLIHarness(t)
 	st, err := store.Open(h.dbPath, store.WithNow(h.clock.Now))

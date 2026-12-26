@@ -160,6 +160,13 @@ func exportFileCmd(ctx context.Context, svc BackupService, reqID uint64, kind ex
 	}
 }
 
+func createBackupCmd(ctx context.Context, svc BackupService, reqID uint64, dir string, now time.Time) tea.Cmd {
+	return func() tea.Msg {
+		count, path, err := svc.CreateBackup(ctx, dir, now)
+		return exportDoneMsg{reqID: reqID, count: count, path: path, kind: exportBackup, err: err}
+	}
+}
+
 func importPreviewCmd(ctx context.Context, svc BackupService, reqID uint64, path, mode string) tea.Cmd {
 	return func() tea.Msg {
 		result, err := svc.ImportFromFile(ctx, path, backup.ImportOptions{Mode: mode, DryRun: true})

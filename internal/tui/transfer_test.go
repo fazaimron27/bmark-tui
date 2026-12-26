@@ -46,7 +46,7 @@ func TestBackupModalSuccessDefaultDirAndErrors(t *testing.T) {
 	t.Parallel()
 
 	st := newFakeStore()
-	svc := &fakeBackup{exportCount: 4}
+	svc := &fakeBackup{createCount: 4}
 	m := newTestModel(t, Deps{Store: st, Backup: svc, DefaultBackupDir: "custom/backups"})
 	loadModel(t, m, sampleLinks(), sampleTags())
 
@@ -77,8 +77,11 @@ func TestBackupModalSuccessDefaultDirAndErrors(t *testing.T) {
 	if exportMsg.kind != exportBackup || exportMsg.path != wantPath || exportMsg.reqID != m.backupModal.reqID {
 		t.Fatalf("backup export msg = %+v, want path %q", exportMsg, wantPath)
 	}
-	if len(svc.exportCalls) != 1 || svc.exportCalls[0] != wantPath {
-		t.Fatalf("export calls = %+v", svc.exportCalls)
+	if len(svc.createCalls) != 1 || svc.createCalls[0].dir != "custom/backups" || !svc.createCalls[0].now.Equal(fixedNow) {
+		t.Fatalf("create calls = %+v", svc.createCalls)
+	}
+	if len(svc.exportCalls) != 0 {
+		t.Fatalf("backup unexpectedly used explicit export path: %+v", svc.exportCalls)
 	}
 	if cmd := pressMsg(m, exportMsg); cmd != nil {
 		t.Fatal("backup completion returned refresh command")
@@ -117,7 +120,7 @@ func TestBackupModalSuccessDefaultDirAndErrors(t *testing.T) {
 
 	// Error result stays in modal and uses shared text.
 	press(m, "esc")
-	svc.exportErr = errors.New("disk full")
+	svc.createErr = errors.New("disk full")
 	press(m, "b")
 	cmd = press(m, "enter")
 	exportMsg = batchCommands(t, cmd)[0]().(exportDoneMsg)
@@ -137,10 +140,10 @@ func TestBackupCancelWhileRunningCancelsContext(t *testing.T) {
 	started := make(chan struct{})
 	finished := make(chan tea.Msg, 1)
 	svc := &fakeBackup{
-		onExport: func(ctx context.Context, _ string) (int, error) {
+		onCreate: func(ctx context.Context, _ string, _ time.Time) (int, string, error) {
 			close(started)
 			<-ctx.Done()
-			return 0, ctx.Err()
+			return 0, "", ctx.Err()
 		},
 	}
 	m := newTestModel(t, Deps{Store: newFakeStore(), Backup: svc})

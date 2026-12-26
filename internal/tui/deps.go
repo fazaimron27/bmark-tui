@@ -40,6 +40,7 @@ type LinkStore interface {
 // TUI's backup/export/import modals.
 type BackupService interface {
 	ExportToFile(ctx context.Context, path string) (int, error)
+	CreateBackup(ctx context.Context, dir string, now time.Time) (int, string, error)
 	ImportFromFile(ctx context.Context, path string, opts backup.ImportOptions) (backup.ImportResult, error)
 	BuildBackupFilePath(dir string, now time.Time) string
 }
@@ -172,6 +173,10 @@ type backupAdapter struct {
 
 func (a backupAdapter) ExportToFile(ctx context.Context, path string) (int, error) {
 	return backup.ExportToFile(ctx, a.st, path)
+}
+
+func (a backupAdapter) CreateBackup(ctx context.Context, dir string, now time.Time) (int, string, error) {
+	return backup.CreateBackup(ctx, a.st, dir, now)
 }
 
 func (a backupAdapter) ImportFromFile(ctx context.Context, path string, opts backup.ImportOptions) (backup.ImportResult, error) {

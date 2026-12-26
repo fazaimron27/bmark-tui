@@ -1,8 +1,12 @@
 package cli
 
 import (
+	"context"
 	"fmt"
+	"io"
 	"strings"
+
+	"github.com/fazaimron27/bmark-tui/internal/store"
 )
 
 // FishScript returns the fish completion script generated from the spec for
@@ -44,18 +48,27 @@ func writeLeadingChecks(b *strings.Builder, leading []string) {
 }
 
 func aliasesHelperFn() string {
+	// Ask the binary for aliases through a read-only, non-migrating helper
+	// instead of running `list`, which would create or migrate the database
+	// as a side effect of shell completion.
 	return `function __fish_bmark_tui_aliases
-    set -l lines
-
-    set lines (bmark-tui list 2>/dev/null)
-
-    printf '%s\n' $lines \
-    | string match -r '^\| [^|]+ \|' \
-    | string replace -r '^\| ([^|]+) \|.*' '$1' \
-    | string trim \
-    | string match -v 'ALIAS'
+    bmark-tui __complete-aliases 2>/dev/null
 end
 `
+}
+
+// writeCompletionAliases prints saved aliases for fish completion without
+// opening the database for writing or creating/migrating it. Errors are
+// intentionally silent: completion must never disrupt the shell.
+func writeCompletionAliases(ctx context.Context, dbPath string, out io.Writer) error {
+	aliases, err := store.ListAliasesReadOnly(ctx, dbPath)
+	if err != nil {
+		return nil
+	}
+	for _, alias := range aliases {
+		_, _ = fmt.Fprintln(out, alias)
+	}
+	return nil
 }
 
 func completeBlock(command, prefix string) string {

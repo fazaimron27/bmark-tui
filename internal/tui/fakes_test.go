@@ -437,6 +437,11 @@ type backupImportCall struct {
 	opts backup.ImportOptions
 }
 
+type backupCreateCall struct {
+	dir string
+	now time.Time
+}
+
 type fakeBackup struct {
 	mu sync.Mutex
 
@@ -444,6 +449,12 @@ type fakeBackup struct {
 	exportCount int
 	exportErr   error
 	onExport    func(ctx context.Context, path string) (int, error)
+
+	createCalls []backupCreateCall
+	createCount int
+	createPath  string
+	createErr   error
+	onCreate    func(ctx context.Context, dir string, now time.Time) (int, string, error)
 
 	importCalls  []backupImportCall
 	importResult backup.ImportResult
@@ -463,6 +474,23 @@ func (f *fakeBackup) ExportToFile(ctx context.Context, path string) (int, error)
 		return onExport(ctx, path)
 	}
 	return count, err
+}
+
+func (f *fakeBackup) CreateBackup(ctx context.Context, dir string, now time.Time) (int, string, error) {
+	f.mu.Lock()
+	f.createCalls = append(f.createCalls, backupCreateCall{dir: dir, now: now})
+	onCreate := f.onCreate
+	count := f.createCount
+	path := f.createPath
+	err := f.createErr
+	f.mu.Unlock()
+	if onCreate != nil {
+		return onCreate(ctx, dir, now)
+	}
+	if path == "" {
+		path = backup.BuildBackupFilePath(dir, now)
+	}
+	return count, path, err
 }
 
 func (f *fakeBackup) ImportFromFile(ctx context.Context, path string, opts backup.ImportOptions) (backup.ImportResult, error) {

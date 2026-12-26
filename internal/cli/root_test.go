@@ -519,6 +519,54 @@ func TestGlobalDBFlagValidation(t *testing.T) {
 	}
 }
 
+func TestGlobalFlagsOnlyBeforeCommand(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name string
+		args []string
+		want string
+	}{
+		{
+			name: "add tags followed by db",
+			args: []string{"add", "foo", "https://example.com", "--tags", "--db"},
+			want: "Invalid add options\n",
+		},
+		{
+			name: "add tags followed by version",
+			args: []string{"add", "bar", "https://example.com", "--tags", "--version"},
+			want: "Invalid add options\n",
+		},
+		{
+			name: "edit rename followed by version",
+			args: []string{"edit", "test", "--rename", "--version"},
+			want: "Invalid edit options\n",
+		},
+		{
+			name: "get db after command",
+			args: []string{"get", "gh", "--db", "other.sqlite3"},
+			want: "Invalid get options\n",
+		},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			h := newCLIHarness(t)
+			result := h.run(tt.args...)
+			if result.Code != 1 {
+				t.Fatalf("Execute() = %d, want 1 (stdout=%q)", result.Code, result.Stdout)
+			}
+			if !strings.HasPrefix(result.Stdout, tt.want) {
+				t.Fatalf("stdout = %q, want prefix %q", result.Stdout, tt.want)
+			}
+			if h.dbExists() {
+				t.Fatal("command-side flag created a database")
+			}
+		})
+	}
+}
+
 func TestNewRootCommandConventions(t *testing.T) {
 	var stdout, stderr bytes.Buffer
 	root := NewRootCommand(Deps{
