@@ -1042,7 +1042,7 @@ func TestHTTPClientInspectSchemaReadOnly(t *testing.T) {
 	})
 
 	t.Run("malformed schema response", func(t *testing.T) {
-		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+		hs := newHranaServer(t, func(_ capturedRequest) (int, []byte) {
 			return http.StatusOK, pipelineBody(t, resultSpec{
 				Cols: []string{"cid"},
 				Rows: [][]any{{int64(0)}},

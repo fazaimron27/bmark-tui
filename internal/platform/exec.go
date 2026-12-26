@@ -104,7 +104,10 @@ func runLauncher(ctx context.Context, grace time.Duration, name string, args ...
 		removeTemp = false
 		_ = out.Close()
 		go func() {
-			<-done
+			// Drain the buffered Wait error so the process is reaped before
+			// cleanup; the launcher exit status is not reported after detach.
+			waitErr := <-done
+			_ = waitErr
 			removeLauncherTemp(path)
 		}()
 	}

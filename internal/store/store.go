@@ -373,6 +373,7 @@ func writableSnapshotDSNForPath(path string) string {
 	return sqliteURIPath(path) + "?_pragma=busy_timeout(2000)"
 }
 
+// Close closes the underlying database connection.
 func (s *Store) Close() error {
 	if s == nil || s.db == nil || s.tx != nil {
 		return nil
