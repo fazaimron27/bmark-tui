@@ -77,63 +77,83 @@ func scanLink(scanner rowScanner) (model.Link, error) {
 // CreateLink validates and inserts a new link. If the alias already exists as a
 // tombstone, that row is resurrected in place: URL/tags are replaced,
 // deleted_at is cleared, visit_count resets to 0, inserted_at is preserved, and
-// updated_at is bumped. A live duplicate returns a ValidationError.
+// updated_at is bumped. Duplicate tombstone rows for the same alias are removed
+// so the alias resolves to a single row. A live duplicate returns a
+// ValidationError.
 func (s *Store) CreateLink(ctx context.Context, params CreateParams) (model.Link, error) {
 	if err := model.ValidateLink(params.ShortAlias, params.OriginalURL, params.Tags); err != nil {
 		return model.Link{}, err
 	}
 
-	if _, err := s.findLiveByAlias(ctx, params.ShortAlias); err == nil {
-		return model.Link{}, model.DuplicateAliasError()
-	} else if !errors.Is(err, errs.ErrNotFound) {
-		return model.Link{}, err
-	}
+	var created model.Link
+	err := s.withinTx(ctx, func(tx *Store) error {
+		if _, err := tx.findLiveByAlias(ctx, params.ShortAlias); err == nil {
+			return model.DuplicateAliasError()
+		} else if !errors.Is(err, errs.ErrNotFound) {
+			return err
+		}
 
-	now := FormatTime(s.Now())
+		now := FormatTime(tx.Now())
 
-	tombstone, err := s.findTombstoneByAlias(ctx, params.ShortAlias)
-	if err == nil {
-		result, execErr := s.conn().ExecContext(
+		tombstone, err := tx.findTombstoneByAlias(ctx, params.ShortAlias)
+		if err == nil {
+			result, execErr := tx.conn().ExecContext(
+				ctx,
+				`UPDATE "links" SET "original_url" = ?, "tags" = ?, "visit_count" = 0, "updated_at" = ?, "deleted_at" = NULL WHERE "id" = ?`,
+				params.OriginalURL,
+				params.Tags,
+				now,
+				tombstone.ID,
+			)
+			if execErr != nil {
+				return mapConstraintError(execErr)
+			}
+			affected, rowsErr := result.RowsAffected()
+			if rowsErr != nil {
+				return rowsErr
+			}
+			if affected == 0 {
+				return errs.ErrNotFound
+			}
+			if _, delErr := tx.conn().ExecContext(
+				ctx,
+				`DELETE FROM "links" WHERE "short_alias" = ? AND "deleted_at" IS NOT NULL AND "id" <> ?`,
+				params.ShortAlias,
+				tombstone.ID,
+			); delErr != nil {
+				return delErr
+			}
+			var getErr error
+			created, getErr = tx.getByID(ctx, tombstone.ID)
+			return getErr
+		} else if !errors.Is(err, errs.ErrNotFound) {
+			return err
+		}
+
+		result, err := tx.conn().ExecContext(
 			ctx,
-			`UPDATE "links" SET "original_url" = ?, "tags" = ?, "visit_count" = 0, "updated_at" = ?, "deleted_at" = NULL WHERE "id" = ?`,
+			`INSERT INTO "links" ("short_alias", "original_url", "tags", "visit_count", "inserted_at", "updated_at", "deleted_at") VALUES (?, ?, ?, ?, ?, ?, NULL)`,
+			params.ShortAlias,
 			params.OriginalURL,
 			params.Tags,
+			params.VisitCount,
 			now,
-			tombstone.ID,
+			now,
 		)
-		if execErr != nil {
-			return model.Link{}, mapConstraintError(execErr)
+		if err != nil {
+			return mapConstraintError(err)
 		}
-		affected, rowsErr := result.RowsAffected()
-		if rowsErr != nil {
-			return model.Link{}, rowsErr
+		id, err := result.LastInsertId()
+		if err != nil {
+			return err
 		}
-		if affected == 0 {
-			return model.Link{}, errs.ErrNotFound
-		}
-		return s.getByID(ctx, tombstone.ID)
-	} else if !errors.Is(err, errs.ErrNotFound) {
-		return model.Link{}, err
-	}
-
-	result, err := s.conn().ExecContext(
-		ctx,
-		`INSERT INTO "links" ("short_alias", "original_url", "tags", "visit_count", "inserted_at", "updated_at", "deleted_at") VALUES (?, ?, ?, ?, ?, ?, NULL)`,
-		params.ShortAlias,
-		params.OriginalURL,
-		params.Tags,
-		params.VisitCount,
-		now,
-		now,
-	)
-	if err != nil {
-		return model.Link{}, mapConstraintError(err)
-	}
-	id, err := result.LastInsertId()
+		created, err = tx.getByID(ctx, id)
+		return err
+	})
 	if err != nil {
 		return model.Link{}, err
 	}
-	return s.getByID(ctx, id)
+	return created, nil
 }
 
 // GetLiveByAlias returns the live (non-tombstoned) link for alias. Missing or
@@ -168,9 +188,11 @@ func (s *Store) findTombstoneByAlias(ctx context.Context, alias string) (model.L
 }
 
 func (s *Store) findAnyByAlias(ctx context.Context, alias string) (model.Link, error) {
+	// Prefer a live row when legacy/sync data contains split live+tombstone
+	// rows for the same alias, then fall back to the oldest tombstone.
 	row := s.conn().QueryRowContext(
 		ctx,
-		`SELECT `+linkColumns+` FROM "links" WHERE "short_alias" = ? ORDER BY "id" ASC LIMIT 1`,
+		`SELECT `+linkColumns+` FROM "links" WHERE "short_alias" = ? ORDER BY CASE WHEN "deleted_at" IS NULL THEN 0 ELSE 1 END, "id" ASC LIMIT 1`,
 		alias,
 	)
 	return s.scanOne(row)
@@ -198,111 +220,158 @@ func (s *Store) scanOne(row *sql.Row) (model.Link, error) {
 
 // UpdateLiveByAlias updates a live link, revalidating the resulting full row.
 // Renaming onto another live alias returns a ValidationError. Missing or
-// tombstoned aliases return errs.ErrNotFound.
+// tombstoned aliases return errs.ErrNotFound. Renaming onto an alias that has
+// only tombstone rows removes those stale tombstones so the alias stays
+// canonical.
 func (s *Store) UpdateLiveByAlias(ctx context.Context, alias string, params UpdateParams) (model.Link, error) {
-	existing, err := s.findLiveByAlias(ctx, alias)
-	if err != nil {
-		return model.Link{}, err
-	}
-
-	newAlias := existing.ShortAlias
-	if params.Rename != nil {
-		newAlias = *params.Rename
-	}
-	newURL := existing.OriginalURL
-	if params.URL != nil {
-		newURL = *params.URL
-	}
-	newTags := existing.Tags
-	if params.Tags != nil {
-		newTags = *params.Tags
-	}
-	newVisitCount := existing.VisitCount
-	if params.VisitCount != nil {
-		newVisitCount = *params.VisitCount
-	}
-
-	if err := model.ValidateLink(newAlias, newURL, newTags); err != nil {
-		return model.Link{}, err
-	}
-
-	if newAlias != existing.ShortAlias {
-		if _, err := s.findLiveByAlias(ctx, newAlias); err == nil {
-			return model.Link{}, model.DuplicateAliasError()
-		} else if !errors.Is(err, errs.ErrNotFound) {
-			return model.Link{}, err
+	var updated model.Link
+	err := s.withinTx(ctx, func(tx *Store) error {
+		existing, err := tx.findLiveByAlias(ctx, alias)
+		if err != nil {
+			return err
 		}
-	}
 
-	result, err := s.conn().ExecContext(
-		ctx,
-		`UPDATE "links" SET "short_alias" = ?, "original_url" = ?, "tags" = ?, "visit_count" = ?, "updated_at" = ? WHERE "id" = ? AND "deleted_at" IS NULL`,
-		newAlias,
-		newURL,
-		newTags,
-		newVisitCount,
-		FormatTime(s.Now()),
-		existing.ID,
-	)
-	if err != nil {
-		return model.Link{}, mapConstraintError(err)
-	}
-	affected, err := result.RowsAffected()
+		newAlias := existing.ShortAlias
+		if params.Rename != nil {
+			newAlias = *params.Rename
+		}
+		newURL := existing.OriginalURL
+		if params.URL != nil {
+			newURL = *params.URL
+		}
+		newTags := existing.Tags
+		if params.Tags != nil {
+			newTags = *params.Tags
+		}
+		newVisitCount := existing.VisitCount
+		if params.VisitCount != nil {
+			newVisitCount = *params.VisitCount
+		}
+
+		if err := model.ValidateLink(newAlias, newURL, newTags); err != nil {
+			return err
+		}
+
+		if newAlias != existing.ShortAlias {
+			if _, err := tx.findLiveByAlias(ctx, newAlias); err == nil {
+				return model.DuplicateAliasError()
+			} else if !errors.Is(err, errs.ErrNotFound) {
+				return err
+			}
+		}
+
+		result, err := tx.conn().ExecContext(
+			ctx,
+			`UPDATE "links" SET "short_alias" = ?, "original_url" = ?, "tags" = ?, "visit_count" = ?, "updated_at" = ? WHERE "id" = ? AND "deleted_at" IS NULL`,
+			newAlias,
+			newURL,
+			newTags,
+			newVisitCount,
+			FormatTime(tx.Now()),
+			existing.ID,
+		)
+		if err != nil {
+			return mapConstraintError(err)
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return errs.ErrNotFound
+		}
+		// Consolidate any legacy duplicate tombstones left on the updated
+		// alias (and on the source alias after a rename).
+		if _, err := tx.conn().ExecContext(
+			ctx,
+			`DELETE FROM "links" WHERE "short_alias" IN (?, ?) AND "deleted_at" IS NOT NULL`,
+			existing.ShortAlias,
+			newAlias,
+		); err != nil {
+			return err
+		}
+		updated, err = tx.getByID(ctx, existing.ID)
+		return err
+	})
 	if err != nil {
 		return model.Link{}, err
 	}
-	if affected == 0 {
-		return model.Link{}, errs.ErrNotFound
-	}
-	return s.getByID(ctx, existing.ID)
+	return updated, nil
 }
 
 // DeleteSoftByAlias tombstones a live link by stamping deleted_at and
 // updated_at. Missing or already-tombstoned aliases return errs.ErrNotFound.
+// Any stale duplicate tombstones for the alias are folded into the live row.
 func (s *Store) DeleteSoftByAlias(ctx context.Context, alias string) (model.Link, error) {
-	existing, err := s.findLiveByAlias(ctx, alias)
-	if err != nil {
-		return model.Link{}, err
-	}
+	var deleted model.Link
+	err := s.withinTx(ctx, func(tx *Store) error {
+		existing, err := tx.findLiveByAlias(ctx, alias)
+		if err != nil {
+			return err
+		}
 
-	now := FormatTime(s.Now())
-	result, err := s.conn().ExecContext(
-		ctx,
-		`UPDATE "links" SET "deleted_at" = ?, "updated_at" = ? WHERE "id" = ? AND "deleted_at" IS NULL`,
-		now,
-		now,
-		existing.ID,
-	)
+		now := FormatTime(tx.Now())
+		result, err := tx.conn().ExecContext(
+			ctx,
+			`UPDATE "links" SET "deleted_at" = ?, "updated_at" = ? WHERE "id" = ? AND "deleted_at" IS NULL`,
+			now,
+			now,
+			existing.ID,
+		)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return errs.ErrNotFound
+		}
+		if _, err := tx.conn().ExecContext(
+			ctx,
+			`DELETE FROM "links" WHERE "short_alias" = ? AND "deleted_at" IS NOT NULL AND "id" <> ?`,
+			alias,
+			existing.ID,
+		); err != nil {
+			return err
+		}
+		deleted, err = tx.getByID(ctx, existing.ID)
+		return err
+	})
 	if err != nil {
 		return model.Link{}, err
 	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return model.Link{}, err
-	}
-	if affected == 0 {
-		return model.Link{}, errs.ErrNotFound
-	}
-	return s.getByID(ctx, existing.ID)
+	return deleted, nil
 }
 
-// HardDeleteByAlias removes a live or tombstoned row entirely.
+// HardDeleteByAlias removes a live or tombstoned row entirely. If duplicate
+// rows exist for the alias (for example from older sync data), all of them are
+// removed and the canonical row is returned.
 func (s *Store) HardDeleteByAlias(ctx context.Context, alias string) (model.Link, error) {
-	existing, err := s.findAnyByAlias(ctx, alias)
-	if err != nil {
-		return model.Link{}, err
-	}
+	var existing model.Link
+	err := s.withinTx(ctx, func(tx *Store) error {
+		var findErr error
+		existing, findErr = tx.findAnyByAlias(ctx, alias)
+		if findErr != nil {
+			return findErr
+		}
 
-	result, err := s.conn().ExecContext(ctx, `DELETE FROM "links" WHERE "id" = ?`, existing.ID)
+		result, err := tx.conn().ExecContext(ctx, `DELETE FROM "links" WHERE "short_alias" = ?`, alias)
+		if err != nil {
+			return err
+		}
+		affected, err := result.RowsAffected()
+		if err != nil {
+			return err
+		}
+		if affected == 0 {
+			return errs.ErrNotFound
+		}
+		return nil
+	})
 	if err != nil {
 		return model.Link{}, err
-	}
-	affected, err := result.RowsAffected()
-	if err != nil {
-		return model.Link{}, err
-	}
-	if affected == 0 {
-		return model.Link{}, errs.ErrNotFound
 	}
 	return existing, nil
 }

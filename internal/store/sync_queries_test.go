@@ -213,3 +213,83 @@ func TestUpsertSyncedLinkValidation(t *testing.T) {
 		t.Fatalf("ListAllForSync() = (%v, %v), want empty", links, err)
 	}
 }
+
+func TestUpsertSyncedLinkConsolidatesDuplicateRows(t *testing.T) {
+	t.Parallel()
+
+	st := openTestStore(t, nil)
+	ctx := context.Background()
+	insert := func(alias, url, deleted string) int64 {
+		t.Helper()
+		now := "2026-01-01T00:00:00"
+		var deletedAt any
+		if deleted != "" {
+			deletedAt = deleted
+		}
+		res, err := st.conn().ExecContext(
+			ctx,
+			`INSERT INTO "links" ("short_alias", "original_url", "tags", "visit_count", "inserted_at", "updated_at", "deleted_at") VALUES (?, ?, '', 0, ?, ?, ?)`,
+			alias, url, now, now, deletedAt,
+		)
+		if err != nil {
+			t.Fatalf("insert %s: %v", alias, err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatalf("last insert id: %v", err)
+		}
+		return id
+	}
+
+	// A live row plus stale tombstones for the same alias: the live row wins
+	// and the tombstones are removed.
+	liveID := insert("dup", "https://live.example", "")
+	insert("dup", "https://old1.example", "2026-01-02T00:00:00")
+	insert("dup", "https://old2.example", "2026-01-03T00:00:00")
+
+	updated, err := st.UpsertSyncedLink(ctx, SyncedLink{
+		ShortAlias:  "dup",
+		OriginalURL: "https://new.example",
+		Tags:        "",
+		VisitCount:  7,
+		InsertedAt:  mustParseTime(t, "2026-01-01T00:00:00"),
+		UpdatedAt:   mustParseTime(t, "2026-02-01T00:00:00"),
+	})
+	if err != nil {
+		t.Fatalf("UpsertSyncedLink(live duplicate) error = %v", err)
+	}
+	if updated.ID != liveID {
+		t.Errorf("updated ID = %d, want live canonical %d", updated.ID, liveID)
+	}
+	var count int
+	if err := st.conn().QueryRowContext(ctx, `SELECT COUNT(*) FROM "links" WHERE "short_alias" = 'dup'`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Errorf("dup row count after live upsert = %d, want 1", count)
+	}
+
+	// Multiple tombstones without a live row: the oldest tombstone is canonical.
+	oldestID := insert("dead", "https://dead1.example", "2026-01-02T00:00:00")
+	insert("dead", "https://dead2.example", "2026-01-03T00:00:00")
+	resurrected, err := st.UpsertSyncedLink(ctx, SyncedLink{
+		ShortAlias:  "dead",
+		OriginalURL: "https://dead.example",
+		Tags:        "",
+		VisitCount:  1,
+		InsertedAt:  mustParseTime(t, "2026-01-01T00:00:00"),
+		UpdatedAt:   mustParseTime(t, "2026-02-01T00:00:00"),
+	})
+	if err != nil {
+		t.Fatalf("UpsertSyncedLink(tombstone duplicates) error = %v", err)
+	}
+	if resurrected.ID != oldestID || resurrected.DeletedAt != nil {
+		t.Errorf("resurrected = %+v, want canonical live ID %d", resurrected, oldestID)
+	}
+	if err := st.conn().QueryRowContext(ctx, `SELECT COUNT(*) FROM "links" WHERE "short_alias" = 'dead'`).Scan(&count); err != nil {
+		t.Fatal(err)
+	}
+	if count != 1 {
+		t.Errorf("dead row count after resurrect = %d, want 1", count)
+	}
+}

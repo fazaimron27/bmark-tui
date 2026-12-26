@@ -476,3 +476,102 @@ func TestConcurrentWriters(t *testing.T) {
 		t.Errorf("VisitCount = %d, want %d", got.VisitCount, writers)
 	}
 }
+
+func TestDuplicateTombstonesConsolidatedAcrossWritePaths(t *testing.T) {
+	t.Parallel()
+
+	st := openTestStore(t, nil)
+	ctx := context.Background()
+	now := "2026-01-01T00:00:00"
+	rawInsert := func(alias, deleted string) int64 {
+		t.Helper()
+		var deletedAt any
+		if deleted != "" {
+			deletedAt = deleted
+		}
+		res, err := st.conn().ExecContext(
+			ctx,
+			`INSERT INTO "links" ("short_alias", "original_url", "tags", "visit_count", "inserted_at", "updated_at", "deleted_at") VALUES (?, 'https://example.com', '', 0, ?, ?, ?)`,
+			alias, now, now, deletedAt,
+		)
+		if err != nil {
+			t.Fatalf("insert %s: %v", alias, err)
+		}
+		id, err := res.LastInsertId()
+		if err != nil {
+			t.Fatal(err)
+		}
+		return id
+	}
+	countRows := func(alias string) int {
+		t.Helper()
+		var n int
+		if err := st.conn().QueryRowContext(ctx, `SELECT COUNT(*) FROM "links" WHERE "short_alias" = ?`, alias).Scan(&n); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+
+	// CreateLink resurrects the oldest tombstone and removes the rest.
+	first := rawInsert("create", "2026-01-02T00:00:00")
+	rawInsert("create", "2026-01-03T00:00:00")
+	created, err := st.CreateLink(ctx, CreateParams{ShortAlias: "create", OriginalURL: "https://new.example"})
+	if err != nil {
+		t.Fatalf("CreateLink() error = %v", err)
+	}
+	if created.ID != first || countRows("create") != 1 {
+		t.Errorf("CreateLink result = %+v rows=%d, want ID %d and 1 row", created, countRows("create"), first)
+	}
+
+	// DeleteSoftByAlias folds duplicate tombstones into the live row.
+	live := rawInsert("soft", "")
+	rawInsert("soft", "2026-01-02T00:00:00")
+	rawInsert("soft", "2026-01-03T00:00:00")
+	deleted, err := st.DeleteSoftByAlias(ctx, "soft")
+	if err != nil {
+		t.Fatalf("DeleteSoftByAlias() error = %v", err)
+	}
+	if deleted.ID != live || deleted.DeletedAt == nil || countRows("soft") != 1 {
+		t.Errorf("DeleteSoftByAlias result = %+v rows=%d, want ID %d and 1 row", deleted, countRows("soft"), live)
+	}
+
+	// Updating a live row removes legacy duplicate tombstones for that alias.
+	updatedLive := rawInsert("updated", "")
+	rawInsert("updated", "2026-01-02T00:00:00")
+	newURL := "https://updated.example"
+	updated, err := st.UpdateLiveByAlias(ctx, "updated", UpdateParams{URL: &newURL})
+	if err != nil {
+		t.Fatalf("UpdateLiveByAlias(update) error = %v", err)
+	}
+	if updated.ID != updatedLive || updated.OriginalURL != newURL || countRows("updated") != 1 {
+		t.Errorf("updated = %+v rows=%d, want ID %d and 1 row", updated, countRows("updated"), updatedLive)
+	}
+
+	// Renaming onto an alias with stale tombstones removes them, including any
+	// legacy tombstones left on the source alias.
+	if _, err := st.CreateLink(ctx, CreateParams{ShortAlias: "source", OriginalURL: "https://source.example"}); err != nil {
+		t.Fatal(err)
+	}
+	rawInsert("source", "2026-01-01T00:00:00")
+	rawInsert("target", "2026-01-02T00:00:00")
+	rawInsert("target", "2026-01-03T00:00:00")
+	target := "target"
+	renamed, err := st.UpdateLiveByAlias(ctx, "source", UpdateParams{Rename: &target})
+	if err != nil {
+		t.Fatalf("UpdateLiveByAlias(rename) error = %v", err)
+	}
+	if renamed.ShortAlias != "target" || countRows("target") != 1 || countRows("source") != 0 {
+		t.Errorf("renamed = %+v target rows=%d source rows=%d, want 1 canonical target and 0 source",
+			renamed, countRows("target"), countRows("source"))
+	}
+
+	// HardDeleteByAlias removes every row for the alias.
+	rawInsert("hard", "")
+	rawInsert("hard", "2026-01-02T00:00:00")
+	if _, err := st.HardDeleteByAlias(ctx, "hard"); err != nil {
+		t.Fatalf("HardDeleteByAlias() error = %v", err)
+	}
+	if got := countRows("hard"); got != 0 {
+		t.Errorf("hard rows = %d, want 0", got)
+	}
+}

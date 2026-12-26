@@ -34,13 +34,6 @@ func (s *Store) ListLinks(ctx context.Context, filter Filter) ([]model.Link, err
 		query.WriteString(` AND "short_alias" LIKE ? ESCAPE '\'`)
 		args = append(args, escapeLike(filter.Prefix)+"%")
 	}
-	if filter.Tag != "" {
-		query.WriteString(` AND (',' || lower("tags") || ',') LIKE ? ESCAPE '\'`)
-		args = append(args, "%,"+escapeLike(strings.ToLower(filter.Tag))+",%")
-	}
-	if filter.Untagged {
-		query.WriteString(` AND ("tags" IS NULL OR trim("tags") = '')`)
-	}
 	if filter.Search != "" {
 		pattern := "%" + escapeLike(strings.ToLower(filter.Search)) + "%"
 		query.WriteString(
@@ -48,22 +41,7 @@ func (s *Store) ListLinks(ctx context.Context, filter Filter) ([]model.Link, err
 		)
 		args = append(args, pattern, pattern, pattern)
 	}
-
-	if filter.Top > 0 {
-		query.WriteString(` ORDER BY "visit_count" DESC, "short_alias" ASC LIMIT ?`)
-		args = append(args, filter.Top)
-	} else {
-		switch filter.Sort {
-		case "visits":
-			query.WriteString(` ORDER BY "visit_count" DESC, "short_alias" ASC`)
-		case "recent":
-			query.WriteString(` ORDER BY "updated_at" DESC, "short_alias" ASC`)
-		case "created":
-			query.WriteString(` ORDER BY "inserted_at" DESC, "short_alias" ASC`)
-		default:
-			query.WriteString(` ORDER BY "short_alias" ASC`)
-		}
-	}
+	query.WriteString(` ORDER BY "short_alias" ASC`)
 
 	rows, err := s.conn().QueryContext(ctx, query.String(), args...)
 	if err != nil {
@@ -77,12 +55,64 @@ func (s *Store) ListLinks(ctx context.Context, filter Filter) ([]model.Link, err
 		if err != nil {
 			return nil, err
 		}
+		// Tag parsing and untagged detection must match model.Split/ListTags:
+		// whitespace around tags is ignored and empty comma segments do not
+		// count as tags. Doing this in Go avoids delimiter/whitespace edge cases
+		// that a LIKE expression cannot express.
+		if filter.Tag != "" && !hasTag(link.Tags, filter.Tag) {
+			continue
+		}
+		if filter.Untagged && len(model.Split(link.Tags)) != 0 {
+			continue
+		}
 		links = append(links, link)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, err
 	}
+
+	sortLinks(links, filter)
+	if filter.Top > 0 && len(links) > filter.Top {
+		links = links[:filter.Top]
+	}
 	return links, nil
+}
+
+func hasTag(tags, want string) bool {
+	want = strings.TrimSpace(want)
+	if want == "" {
+		return false
+	}
+	for _, tag := range model.Split(tags) {
+		if strings.EqualFold(tag, want) {
+			return true
+		}
+	}
+	return false
+}
+
+func sortLinks(links []model.Link, filter Filter) {
+	sort.Slice(links, func(i, j int) bool {
+		left, right := links[i], links[j]
+		if filter.Top > 0 || filter.Sort == "visits" {
+			if left.VisitCount != right.VisitCount {
+				return left.VisitCount > right.VisitCount
+			}
+		}
+		if filter.Top <= 0 {
+			switch filter.Sort {
+			case "recent":
+				if !left.UpdatedAt.Equal(right.UpdatedAt) {
+					return left.UpdatedAt.After(right.UpdatedAt)
+				}
+			case "created":
+				if !left.InsertedAt.Equal(right.InsertedAt) {
+					return left.InsertedAt.After(right.InsertedAt)
+				}
+			}
+		}
+		return left.ShortAlias < right.ShortAlias
+	})
 }
 
 func escapeLike(value string) string {
@@ -179,11 +209,27 @@ type ViewCounts struct {
 
 // CountViews returns live-link totals used by the TUI's All and Untagged views.
 func (s *Store) CountViews(ctx context.Context) (ViewCounts, error) {
-	var counts ViewCounts
-	if err := s.conn().QueryRowContext(
+	rows, err := s.conn().QueryContext(
 		ctx,
-		`SELECT COUNT(*), COALESCE(SUM(CASE WHEN "tags" IS NULL OR trim("tags") = '' THEN 1 ELSE 0 END), 0) FROM "links" WHERE "deleted_at" IS NULL`,
-	).Scan(&counts.Total, &counts.Untagged); err != nil {
+		`SELECT "tags" FROM "links" WHERE "deleted_at" IS NULL`,
+	)
+	if err != nil {
+		return ViewCounts{}, err
+	}
+	defer func() { _ = rows.Close() }()
+
+	var counts ViewCounts
+	for rows.Next() {
+		var tags string
+		if err := rows.Scan(&tags); err != nil {
+			return ViewCounts{}, err
+		}
+		counts.Total++
+		if len(model.Split(tags)) == 0 {
+			counts.Untagged++
+		}
+	}
+	if err := rows.Err(); err != nil {
 		return ViewCounts{}, err
 	}
 	return counts, nil

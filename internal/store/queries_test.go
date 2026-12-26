@@ -401,3 +401,70 @@ func TestListLinksUntaggedAndCountViews(t *testing.T) {
 		t.Fatalf("ListLinks(untagged+prefix) = %v, want %v", got, want)
 	}
 }
+
+func TestListLinksTagAndUntaggedMatchSplitSemantics(t *testing.T) {
+	t.Parallel()
+
+	st := openTestStore(t, nil)
+	ctx := context.Background()
+	now := "2026-01-01T00:00:00"
+	insertRaw := func(alias, tags string) {
+		t.Helper()
+		if _, err := st.conn().ExecContext(
+			ctx,
+			`INSERT INTO "links" ("short_alias", "original_url", "tags", "visit_count", "inserted_at", "updated_at") VALUES (?, 'https://example.com', ?, 0, ?, ?)`,
+			alias, tags, now, now,
+		); err != nil {
+			t.Fatalf("insert raw %s: %v", alias, err)
+		}
+	}
+	insertRaw("spaced", "dev, go")
+	insertRaw("mixed", " Mix , , DEV ")
+	insertRaw("empties", ",, ,")
+	insertRaw("blank", "   ")
+
+	for _, tc := range []struct {
+		name   string
+		filter Filter
+		want   []string
+	}{
+		{name: "tag trims stored whitespace", filter: Filter{Tag: "go"}, want: []string{"spaced"}},
+		{name: "tag case insensitive and trims filter", filter: Filter{Tag: " dev "}, want: []string{"mixed", "spaced"}},
+		{name: "untagged ignores empty segments", filter: Filter{Untagged: true}, want: []string{"blank", "empties"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			links, err := st.ListLinks(ctx, tc.filter)
+			if err != nil {
+				t.Fatalf("ListLinks(%+v) error = %v", tc.filter, err)
+			}
+			if got := linkAliases(links); !equalStrings(got, tc.want) {
+				t.Fatalf("ListLinks(%+v) = %v, want %v", tc.filter, got, tc.want)
+			}
+		})
+	}
+
+	counts, err := st.CountViews(ctx)
+	if err != nil {
+		t.Fatalf("CountViews() error = %v", err)
+	}
+	if want := (ViewCounts{Total: 4, Untagged: 2}); counts != want {
+		t.Fatalf("CountViews() = %+v, want %+v", counts, want)
+	}
+	tags, err := st.ListTags(ctx)
+	if err != nil {
+		t.Fatalf("ListTags() error = %v", err)
+	}
+	wantTags := []TagCount{
+		{Tag: "dev", Count: 2},
+		{Tag: "go", Count: 1},
+		{Tag: "mix", Count: 1},
+	}
+	if len(tags) != len(wantTags) {
+		t.Fatalf("ListTags() = %+v, want %+v", tags, wantTags)
+	}
+	for i := range wantTags {
+		if tags[i] != wantTags[i] {
+			t.Fatalf("ListTags()[%d] = %+v, want %+v", i, tags[i], wantTags[i])
+		}
+	}
+}
