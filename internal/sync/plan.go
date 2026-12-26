@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/fazaimron27/bmark-tui/internal/model"
 	"github.com/fazaimron27/bmark-tui/internal/store"
 	"github.com/fazaimron27/bmark-tui/internal/turso"
 )
@@ -119,10 +120,10 @@ func linkAlias(link map[string]any) string {
 
 func merge(local, remote Link) (Link, error) {
 	if remote == nil {
-		return cloneLink(local), nil
+		return normalizeLinkTags(cloneLink(local)), nil
 	}
 	if local == nil {
-		return cloneLink(remote), nil
+		return normalizeLinkTags(cloneLink(remote)), nil
 	}
 
 	localVisits, err := toInt(local["visit_count"])
@@ -148,10 +149,7 @@ func merge(local, remote Link) (Link, error) {
 		winner = remote
 	}
 
-	tags := winner["tags"]
-	if tags == nil {
-		tags = ""
-	}
+	tags := normalizeTags(winner["tags"])
 
 	return Link{
 		"short_alias":  local["short_alias"],
@@ -162,6 +160,24 @@ func merge(local, remote Link) (Link, error) {
 		"updated_at":   winner["updated_at"],
 		"deleted_at":   winner["deleted_at"],
 	}, nil
+}
+
+func normalizeTags(value any) any {
+	if value == nil {
+		return ""
+	}
+	if text, ok := value.(string); ok {
+		return model.Normalize(text)
+	}
+	return value
+}
+
+func normalizeLinkTags(link Link) Link {
+	if link == nil {
+		return nil
+	}
+	link["tags"] = normalizeTags(link["tags"])
+	return link
 }
 
 func differs(row, merged Link) (bool, error) {

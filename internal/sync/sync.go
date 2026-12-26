@@ -217,6 +217,7 @@ func toSyncedLink(tx *store.Store, row turso.RemoteLink) (store.SyncedLink, erro
 	if err != nil {
 		return store.SyncedLink{}, err
 	}
+	tags = model.Normalize(tags)
 	visits, err := toInt(row["visit_count"])
 	if err != nil {
 		return store.SyncedLink{}, fmt.Errorf("sync: alias %q: %w", alias, err)
