@@ -174,10 +174,12 @@ func (m *Model) updateFilterInput(msg tea.Msg) tea.Cmd {
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
 		switch {
 		case isKey(keyMsg, "esc"):
+			// Esc cancels the edit and restores the value from when the input
+			// was opened, consistently for both search and prefix filters.
 			changed := false
 			if state.kind == "search" {
-				changed = m.filter.Search != ""
-				m.filter.Search = ""
+				changed = m.filter.Search != state.previous
+				m.filter.Search = state.previous
 			} else {
 				changed = m.filter.Prefix != state.previous
 				m.filter.Prefix = state.previous

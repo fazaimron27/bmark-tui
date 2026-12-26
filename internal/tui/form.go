@@ -110,15 +110,15 @@ func (m *Model) updateForm(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	if keyMsg, ok := msg.(tea.KeyPressMsg); ok {
-		// Esc may dismiss the form even while a save is in flight; any late
-		// result is ignored because the form state is gone.
-		if matchAction(keyMsg, actionFormCancel) {
-			m.closeForm()
+		if m.form.submitting {
+			// Keep the form open until the in-flight save reports back: Esc
+			// must not hide a save that may still commit. Inputs and submit
+			// are disabled too; ctrl+c is handled globally before overlay
+			// routing.
 			return nil
 		}
-		if m.form.submitting {
-			// Inputs and submit are disabled while a save is in flight;
-			// ctrl+c is handled globally before overlay routing.
+		if matchAction(keyMsg, actionFormCancel) {
+			m.closeForm()
 			return nil
 		}
 		switch {

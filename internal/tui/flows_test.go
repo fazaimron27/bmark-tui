@@ -654,9 +654,18 @@ func TestStaleFormAndDeleteResultsIgnored(t *testing.T) {
 	if m.form == nil || !m.form.submitting {
 		t.Fatal("stale save result mutated form")
 	}
-	press(m, "esc")
-	if m.form != nil {
-		t.Fatal("esc did not cancel submitting form")
+	// Esc must not dismiss the form while a save is in flight; keep it open
+	// so the eventual result is surfaced rather than hiding a commit.
+	if cmd := press(m, "esc"); cmd != nil {
+		t.Fatalf("esc while submitting returned cmd %v", cmd)
+	}
+	if m.form == nil || !m.form.submitting {
+		t.Fatal("esc dismissed submitting form")
+	}
+	// The matching result now completes and closes the form normally.
+	pressMsg(m, saveResultMsg{reqID: req, link: model.Link{ID: 5, ShortAlias: "alpha", OriginalURL: "https://example.com"}})
+	if m.form != nil || m.overlay != overlayNone {
+		t.Fatalf("matching save result did not close form: form=%+v overlay=%v", m.form, m.overlay)
 	}
 
 	press(m, "d")

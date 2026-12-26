@@ -576,6 +576,30 @@ func TestPrefixEscRestoresPreviousValue(t *testing.T) {
 	pressMsg(m, msg)
 }
 
+func TestSearchEscRestoresPreviousValue(t *testing.T) {
+	t.Parallel()
+
+	st := newFakeStore()
+	m := newTestModel(t, Deps{Store: st})
+	loadModel(t, m, sampleLinks(), sampleTags())
+	m.filter.Search = "al"
+
+	press(m, "/")
+	press(m, "p")
+	cmd := pressMsg(m, searchDebounceMsg{reqID: m.filterInput.debounceID})
+	if cmd == nil || m.filter.Search != "alp" {
+		t.Fatalf("search debounce filter=%q cmd=%v", m.filter.Search, cmd)
+	}
+	cmd = press(m, "esc")
+	if cmd == nil {
+		t.Fatal("search esc returned nil")
+	}
+	if m.overlay != overlayNone || m.filter.Search != "al" {
+		t.Fatalf("search esc restore failed: overlay=%v search=%q", m.overlay, m.filter.Search)
+	}
+	pressMsg(m, runFirst(t, cmd))
+}
+
 func TestTagPickerFlow(t *testing.T) {
 	t.Parallel()
 
