@@ -36,8 +36,18 @@ func resolve(overrides runtimeconfig.Config, derive func(string) []byte) (Config
 
 	url := NormalizeURL(rawURL)
 	token := strings.TrimSpace(rawToken)
-	if url == "" || token == "" {
+	var missing []string
+	if url == "" {
+		missing = append(missing, "TURSO_DATABASE_URL")
+	}
+	if token == "" {
+		missing = append(missing, "TURSO_AUTH_TOKEN")
+	}
+	if len(missing) == 2 {
 		return Config{}, errs.ErrNotConfigured
+	}
+	if len(missing) == 1 {
+		return Config{}, &IncompleteConfigError{Missing: missing[0]}
 	}
 	if err := validateURL(url); err != nil {
 		return Config{}, err
@@ -50,6 +60,22 @@ func resolve(overrides runtimeconfig.Config, derive func(string) []byte) (Config
 	}
 
 	return Config{URL: url, AuthToken: token, EncryptionKey: key}, nil
+}
+
+// IncompleteConfigError reports that exactly one of TURSO_DATABASE_URL and
+// TURSO_AUTH_TOKEN is configured. It matches errs.ErrIncompleteConfig without
+// being mistaken for the fully unconfigured state.
+type IncompleteConfigError struct {
+	Missing string
+}
+
+func (e *IncompleteConfigError) Error() string {
+	return "missing " + e.Missing + "; set both TURSO_DATABASE_URL and TURSO_AUTH_TOKEN"
+}
+
+// Is reports ErrIncompleteConfig for errors.Is.
+func (e *IncompleteConfigError) Is(target error) bool {
+	return target == errs.ErrIncompleteConfig
 }
 
 // NormalizeURL trims surrounding whitespace and rewrites the exact libsql://

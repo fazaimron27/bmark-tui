@@ -51,22 +51,33 @@ func TestResolve(t *testing.T) {
 		}
 	})
 
-	t.Run("not configured when token missing", func(t *testing.T) {
+	t.Run("incomplete when token missing", func(t *testing.T) {
 		clearTursoEnv(t)
 		t.Setenv("TURSO_DATABASE_URL", "https://db.turso.io")
 		_, err := Resolve(runtimeconfig.Config{})
-		if !errors.Is(err, errs.ErrNotConfigured) {
-			t.Fatalf("Resolve() error = %v, want ErrNotConfigured", err)
+		if !errors.Is(err, errs.ErrIncompleteConfig) {
+			t.Fatalf("Resolve() error = %v, want ErrIncompleteConfig", err)
+		}
+		if errors.Is(err, errs.ErrNotConfigured) {
+			t.Fatalf("Resolve() error = %v, must not match ErrNotConfigured", err)
+		}
+		var incomplete *IncompleteConfigError
+		if !errors.As(err, &incomplete) || incomplete.Missing != "TURSO_AUTH_TOKEN" {
+			t.Fatalf("Resolve() error = %v, want missing TURSO_AUTH_TOKEN", err)
 		}
 	})
 
-	t.Run("not configured when url blank", func(t *testing.T) {
+	t.Run("incomplete when url blank", func(t *testing.T) {
 		clearTursoEnv(t)
 		t.Setenv("TURSO_DATABASE_URL", "   ")
 		t.Setenv("TURSO_AUTH_TOKEN", "tok")
 		_, err := Resolve(runtimeconfig.Config{})
-		if !errors.Is(err, errs.ErrNotConfigured) {
-			t.Fatalf("Resolve() error = %v, want ErrNotConfigured", err)
+		if !errors.Is(err, errs.ErrIncompleteConfig) {
+			t.Fatalf("Resolve() error = %v, want ErrIncompleteConfig", err)
+		}
+		var incomplete *IncompleteConfigError
+		if !errors.As(err, &incomplete) || incomplete.Missing != "TURSO_DATABASE_URL" {
+			t.Fatalf("Resolve() error = %v, want missing TURSO_DATABASE_URL", err)
 		}
 	})
 
@@ -159,8 +170,11 @@ func TestResolve(t *testing.T) {
 			calls++
 			return []byte("key")
 		})
-		if !errors.Is(err, errs.ErrNotConfigured) {
-			t.Fatalf("resolve() error = %v, want ErrNotConfigured", err)
+		if !errors.Is(err, errs.ErrIncompleteConfig) {
+			t.Fatalf("resolve() error = %v, want ErrIncompleteConfig", err)
+		}
+		if errors.Is(err, errs.ErrNotConfigured) {
+			t.Fatalf("resolve() error = %v, must not match ErrNotConfigured", err)
 		}
 		if calls != 0 {
 			t.Fatalf("derive called %d times on incomplete config", calls)
@@ -205,8 +219,8 @@ func TestResolve(t *testing.T) {
 		t.Setenv("TURSO_DATABASE_URL", "https://env.turso.io")
 		t.Setenv("TURSO_AUTH_TOKEN", "env-token")
 		_, err := Resolve(runtimeconfig.Config{TursoURL: "   "})
-		if !errors.Is(err, errs.ErrNotConfigured) {
-			t.Fatalf("Resolve() error = %v, want ErrNotConfigured", err)
+		if !errors.Is(err, errs.ErrIncompleteConfig) {
+			t.Fatalf("Resolve() error = %v, want ErrIncompleteConfig", err)
 		}
 	})
 }

@@ -31,6 +31,12 @@ func TestOperationError(t *testing.T) {
 			want:      turso.SetupMessage(),
 		},
 		{
+			name:      "incomplete config",
+			operation: "sync",
+			err:       fmt.Errorf("wrap: %w", &turso.IncompleteConfigError{Missing: "TURSO_AUTH_TOKEN"}),
+			want:      "Failed to sync: wrap: missing TURSO_AUTH_TOKEN; set both TURSO_DATABASE_URL and TURSO_AUTH_TOKEN",
+		},
+		{
 			name:      "remote encrypted",
 			operation: "sync",
 			err:       errs.ErrRemoteEncrypted,
@@ -77,6 +83,18 @@ func TestOperationError(t *testing.T) {
 			operation: "sync",
 			err:       &turso.TransportError{Err: errors.New("dial failed")},
 			want:      "Failed to sync: could not reach the remote. Check TURSO_DATABASE_URL and your connection.",
+		},
+		{
+			name:      "remote error",
+			operation: "sync",
+			err:       &turso.RemoteError{Message: "response body too large"},
+			want:      "Failed to sync: response body too large",
+		},
+		{
+			name:      "remote error wrapped in transport",
+			operation: "sync",
+			err:       &turso.TransportError{Err: &turso.RemoteError{Message: "response body too large"}},
+			want:      "Failed to sync: response body too large",
 		},
 		{
 			name:      "generic",

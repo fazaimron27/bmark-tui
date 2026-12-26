@@ -10,6 +10,7 @@ import (
 // them consistently regardless of which layer produced them.
 var (
 	ErrNotConfigured    = errs.ErrNotConfigured
+	ErrIncompleteConfig = errs.ErrIncompleteConfig
 	ErrRemoteEncrypted  = errs.ErrRemoteEncrypted
 	ErrDecryptionFailed = errs.ErrDecryptionFailed
 )

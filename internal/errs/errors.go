@@ -7,8 +7,11 @@ import "errors"
 var (
 	// ErrNotFound indicates a requested record does not exist.
 	ErrNotFound = errors.New("not_found")
-	// ErrNotConfigured indicates required Turso sync configuration is missing.
+	// ErrNotConfigured indicates no Turso sync configuration is present.
 	ErrNotConfigured = errors.New("not_configured")
+	// ErrIncompleteConfig indicates only part of the Turso sync configuration
+	// is present (for example a URL without an auth token).
+	ErrIncompleteConfig = errors.New("incomplete_config")
 	// ErrRemoteEncrypted indicates encrypted data was found without a key.
 	ErrRemoteEncrypted = errors.New("remote_encrypted")
 	// ErrDecryptionFailed indicates an envelope could not be authenticated or decoded.

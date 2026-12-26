@@ -8,6 +8,7 @@ func TestSentinelsAreDistinct(t *testing.T) {
 	all := []error{
 		ErrNotFound,
 		ErrNotConfigured,
+		ErrIncompleteConfig,
 		ErrRemoteEncrypted,
 		ErrDecryptionFailed,
 		ErrInvalidInput,

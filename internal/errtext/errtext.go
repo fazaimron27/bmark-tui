@@ -212,6 +212,11 @@ func OperationError(operation string, err error) string {
 				operation, httpErr.Status, sanitize.Line(turso.HTTPErrorDetail(httpErr.Body)))
 		}
 
+		var remoteErr *turso.RemoteError
+		if errors.As(err, &remoteErr) {
+			return fmt.Sprintf("Failed to %s: %s", operation, errLine(err))
+		}
+
 		var transportErr *turso.TransportError
 		if errors.As(err, &transportErr) {
 			return fmt.Sprintf(
