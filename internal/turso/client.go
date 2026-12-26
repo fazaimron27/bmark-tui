@@ -114,10 +114,21 @@ func NewHTTPClient() *HTTPClient {
 }
 
 func (c *HTTPClient) httpClient() *http.Client {
+	base := sharedHTTPClient.HTTP
 	if c != nil && c.HTTP != nil {
-		return c.HTTP
+		base = c.HTTP
 	}
-	return sharedHTTPClient.HTTP
+	// Never follow redirects for the Hrana pipeline. This prevents the
+	// Authorization bearer token from being forwarded to a redirected host or
+	// across an HTTPS-to-HTTP downgrade; 3xx responses surface as HTTPError.
+	return &http.Client{
+		Transport: base.Transport,
+		Jar:       base.Jar,
+		Timeout:   base.Timeout,
+		CheckRedirect: func(*http.Request, []*http.Request) error {
+			return http.ErrUseLastResponse
+		},
+	}
 }
 
 // Execute is the package-level convenience using the default HTTP client.
@@ -133,6 +144,22 @@ func (c *HTTPClient) Execute(ctx context.Context, cfg Config, statements []State
 	if err != nil {
 		return nil, err
 	}
+	respBody, err := c.postPipeline(ctx, cfg, body)
+	if err != nil {
+		return nil, err
+	}
+
+	results, err := DecodeResults(respBody)
+	if err != nil {
+		return nil, err
+	}
+	if len(results) != len(statements) {
+		return nil, &RemoteError{Message: "malformed pipeline response: unexpected result count"}
+	}
+	return results, nil
+}
+
+func (c *HTTPClient) postPipeline(ctx context.Context, cfg Config, body RequestBody) ([]byte, error) {
 	encoded, err := EncodeRequestBody(body)
 	if err != nil {
 		return nil, err
@@ -157,6 +184,10 @@ func (c *HTTPClient) Execute(ctx context.Context, cfg Config, statements []State
 
 	respBody, err := readCapped(resp.Body, MaxResponseBody)
 	if err != nil {
+		var remoteErr *RemoteError
+		if errors.As(err, &remoteErr) {
+			return nil, err
+		}
 		if ctxErr := ctx.Err(); ctxErr != nil && !errors.Is(err, ctxErr) {
 			err = fmt.Errorf("%w: %v", ctxErr, err)
 		}
@@ -166,15 +197,7 @@ func (c *HTTPClient) Execute(ctx context.Context, cfg Config, statements []State
 	if resp.StatusCode != http.StatusOK {
 		return nil, &HTTPError{Status: resp.StatusCode, Body: respBody}
 	}
-
-	results, err := DecodeResults(respBody)
-	if err != nil {
-		return nil, err
-	}
-	if len(results) != len(statements) {
-		return nil, &RemoteError{Message: "malformed pipeline response: unexpected result count"}
-	}
-	return results, nil
+	return respBody, nil
 }
 
 func readCapped(r io.Reader, limit int64) ([]byte, error) {
@@ -188,9 +211,12 @@ func readCapped(r io.Reader, limit int64) ([]byte, error) {
 	return data, nil
 }
 
-// EnsureSchema creates the remote links table if needed and backfills missing
-// columns using PRAGMA table_info. Per-column ALTER failures are ignored like
-// Elixir; CREATE and PRAGMA failures are returned.
+// EnsureSchema creates the remote links table if needed, backfills missing
+// columns using PRAGMA table_info, and verifies the connector supports
+// ON CONFLICT(short_alias). CREATE, PRAGMA, and non-idempotent ALTER failures
+// are returned. A concurrent "duplicate column name" ALTER is tolerated
+// because the copy already exists; a final schema inspection proves every
+// column is present and short_alias is unique.
 func (c *HTTPClient) EnsureSchema(ctx context.Context, cfg Config) error {
 	if _, err := c.Execute(ctx, cfg, []Statement{{SQL: createTableSQL}}); err != nil {
 		return err
@@ -199,40 +225,201 @@ func (c *HTTPClient) EnsureSchema(ctx context.Context, cfg Config) error {
 	if err != nil {
 		return err
 	}
-	existing := existingColumnSet(results[0])
+	columns, primary, err := parseTableInfo(results[0])
+	if err != nil {
+		return err
+	}
+	altered := false
 	for _, col := range remoteColumns {
-		if existing[col.Name] {
+		if columns[col.Name] {
 			continue
 		}
 		bareType := strings.TrimSpace(strings.ReplaceAll(col.Type, "PRIMARY KEY", ""))
-		_, _ = c.Execute(ctx, cfg, []Statement{{
+		_, alterErr := c.Execute(ctx, cfg, []Statement{{
 			SQL: "ALTER TABLE links ADD COLUMN " + col.Name + " " + bareType,
 		}})
+		if alterErr != nil && !isDuplicateColumnError(alterErr) {
+			return fmt.Errorf("add remote column %s: %w", col.Name, alterErr)
+		}
+		altered = true
+	}
+
+	if altered {
+		verified, verifyErr := c.Execute(ctx, cfg, []Statement{{SQL: "PRAGMA table_info(links)"}})
+		if verifyErr != nil {
+			return verifyErr
+		}
+		columns, primary, err = parseTableInfo(verified[0])
+		if err != nil {
+			return err
+		}
+	}
+	for _, col := range remoteColumns {
+		if !columns[col.Name] {
+			return &RemoteError{Message: "remote schema links is missing column " + col.Name}
+		}
+	}
+	if primary["short_alias"] {
+		return nil
+	}
+
+	unique, err := c.hasUniqueAliasIndex(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	if !unique {
+		// A pre-existing table may have short_alias without a PRIMARY KEY or
+		// UNIQUE constraint. Add a unique index so ON CONFLICT(short_alias)
+		// works; fail clearly when duplicate aliases block index creation.
+		if _, err := c.Execute(ctx, cfg, []Statement{{
+			SQL: "CREATE UNIQUE INDEX IF NOT EXISTS bmark_tui_links_short_alias_unique ON links (short_alias)",
+		}}); err != nil {
+			return fmt.Errorf("ensure remote short_alias uniqueness: %w", err)
+		}
+		unique, err = c.hasUniqueAliasIndex(ctx, cfg)
+		if err != nil {
+			return err
+		}
+		if !unique {
+			return &RemoteError{Message: "remote schema links could not enforce unique short_alias"}
+		}
 	}
 	return nil
 }
 
-func existingColumnSet(result Result) map[string]bool {
-	existing := make(map[string]bool, len(result.Rows))
+func isDuplicateColumnError(err error) bool {
+	var remoteErr *RemoteError
+	if !errors.As(err, &remoteErr) {
+		return false
+	}
+	return strings.Contains(strings.ToLower(remoteErr.Message), "duplicate column name")
+}
+
+func parseTableInfo(result Result) (map[string]bool, map[string]bool, error) {
+	present := make(map[string]bool, len(result.Rows))
+	primary := make(map[string]bool, len(result.Rows))
 	nameIdx := -1
+	pkIdx := -1
 	for i, col := range result.Cols {
-		if col == "name" {
+		switch col {
+		case "name":
 			nameIdx = i
-			break
+		case "pk":
+			pkIdx = i
 		}
 	}
 	if nameIdx < 0 {
-		return existing
+		return nil, nil, &RemoteError{Message: "malformed schema response: missing name column"}
 	}
 	for _, row := range result.Rows {
 		if nameIdx >= len(row) {
-			continue
+			return nil, nil, &RemoteError{Message: "malformed schema response: short row"}
 		}
-		if name, ok := row[nameIdx].(string); ok {
-			existing[name] = true
+		name, ok := row[nameIdx].(string)
+		if !ok || name == "" {
+			return nil, nil, &RemoteError{Message: "malformed schema response: invalid column name"}
+		}
+		present[name] = true
+		if pkIdx >= 0 {
+			if pkIdx >= len(row) {
+				return nil, nil, &RemoteError{Message: "malformed schema response: short row"}
+			}
+			if isPositiveInteger(row[pkIdx]) {
+				primary[name] = true
+			}
 		}
 	}
-	return existing
+	return present, primary, nil
+}
+
+func isPositiveInteger(value any) bool {
+	switch v := value.(type) {
+	case int:
+		return v > 0
+	case int64:
+		return v > 0
+	case float64:
+		return v > 0
+	default:
+		return false
+	}
+}
+
+func (c *HTTPClient) hasUniqueAliasIndex(ctx context.Context, cfg Config) (bool, error) {
+	results, err := c.Execute(ctx, cfg, []Statement{{SQL: "PRAGMA index_list(links)"}})
+	if err != nil {
+		return false, err
+	}
+	indexList := results[0]
+	nameIdx, uniqueIdx, partialIdx := -1, -1, -1
+	for i, col := range indexList.Cols {
+		switch col {
+		case "name":
+			nameIdx = i
+		case "unique":
+			uniqueIdx = i
+		case "partial":
+			partialIdx = i
+		}
+	}
+	if nameIdx < 0 || uniqueIdx < 0 {
+		return false, &RemoteError{Message: "malformed schema response: missing index metadata"}
+	}
+	for _, row := range indexList.Rows {
+		if nameIdx >= len(row) || uniqueIdx >= len(row) {
+			return false, &RemoteError{Message: "malformed schema response: short index row"}
+		}
+		indexName, ok := row[nameIdx].(string)
+		if !ok || indexName == "" {
+			return false, &RemoteError{Message: "malformed schema response: invalid index name"}
+		}
+		if !isPositiveInteger(row[uniqueIdx]) {
+			continue
+		}
+		if partialIdx >= 0 {
+			if partialIdx >= len(row) {
+				return false, &RemoteError{Message: "malformed schema response: short index row"}
+			}
+			if isPositiveInteger(row[partialIdx]) {
+				continue
+			}
+		}
+		quoted := strings.ReplaceAll(indexName, "'", "''")
+		indexInfo, err := c.Execute(ctx, cfg, []Statement{{SQL: "PRAGMA index_info('" + quoted + "')"}})
+		if err != nil {
+			return false, err
+		}
+		info := indexInfo[0]
+		infoNameIdx := -1
+		for i, col := range info.Cols {
+			if col == "name" {
+				infoNameIdx = i
+				break
+			}
+		}
+		if infoNameIdx < 0 {
+			return false, &RemoteError{Message: "malformed schema response: missing index column name"}
+		}
+		if len(info.Rows) != 1 {
+			continue
+		}
+		cols := info.Rows[0]
+		if infoNameIdx >= len(cols) {
+			return false, &RemoteError{Message: "malformed schema response: short index column row"}
+		}
+		colName, ok := cols[infoNameIdx].(string)
+		if !ok {
+			if cols[infoNameIdx] == nil {
+				// Expression index entry; cannot satisfy a column conflict target.
+				continue
+			}
+			return false, &RemoteError{Message: "malformed schema response: invalid index column name"}
+		}
+		if colName == "short_alias" {
+			return true, nil
+		}
+	}
+	return false, nil
 }
 
 // InspectSchema runs only the read-only PRAGMA table_info(links) query. It
@@ -243,7 +430,10 @@ func (c *HTTPClient) InspectSchema(ctx context.Context, cfg Config) (map[string]
 	if err != nil {
 		return nil, false, err
 	}
-	columns := existingColumnSet(results[0])
+	columns, _, err := parseTableInfo(results[0])
+	if err != nil {
+		return nil, false, err
+	}
 	exists := len(results[0].Rows) > 0
 	return columns, exists, nil
 }
@@ -300,8 +490,10 @@ func (c *HTTPClient) FetchLinks(ctx context.Context, cfg Config) ([]RemoteLink, 
 	return links, meta, nil
 }
 
-// UpsertLinks encrypts and upserts links in one pipeline. An empty list is a
-// no-op that sends no request.
+// UpsertLinks encrypts and upserts links in one Hrana batch wrapped in an
+// explicit transaction (BEGIN/COMMIT with conditional steps and a conditional
+// ROLLBACK), so a mid-batch failure rolls back every step instead of leaving a
+// partial push. An empty list is a no-op that sends no request.
 func (c *HTTPClient) UpsertLinks(ctx context.Context, cfg Config, links []RemoteLink) (int, error) {
 	if len(links) == 0 {
 		return 0, nil
@@ -320,7 +512,15 @@ func (c *HTTPClient) UpsertLinks(ctx context.Context, cfg Config, links []Remote
 		statements = append(statements, Statement{SQL: upsertLinksSQL, Args: args})
 	}
 
-	if _, err := c.Execute(ctx, cfg, statements); err != nil {
+	body, err := BuildBatchRequests(statements)
+	if err != nil {
+		return 0, err
+	}
+	respBody, err := c.postPipeline(ctx, cfg, body)
+	if err != nil {
+		return 0, err
+	}
+	if err := DecodeBatchResult(respBody, BatchTransactionSteps(len(statements))); err != nil {
 		return 0, err
 	}
 	return len(links), nil

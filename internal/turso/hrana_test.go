@@ -340,6 +340,30 @@ func TestDecodeResultsEdgeCases(t *testing.T) {
 			errMsg:  "unexpected result shape",
 		},
 		{
+			name:    "cols entry missing name",
+			body:    `{"results":[{"type":"ok","response":{"type":"execute","result":{"cols":[{}],"rows":[]}}}]}`,
+			wantErr: true,
+			errMsg:  "unexpected result shape",
+		},
+		{
+			name:    "cols entry null name",
+			body:    `{"results":[{"type":"ok","response":{"type":"execute","result":{"cols":[{"name":null}],"rows":[]}}}]}`,
+			wantErr: true,
+			errMsg:  "unexpected result shape",
+		},
+		{
+			name:    "cols entry non-string name",
+			body:    `{"results":[{"type":"ok","response":{"type":"execute","result":{"cols":[{"name":7}],"rows":[]}}}]}`,
+			wantErr: true,
+			errMsg:  "unexpected result shape",
+		},
+		{
+			name:    "cols entry not object",
+			body:    `{"results":[{"type":"ok","response":{"type":"execute","result":{"cols":[1],"rows":[]}}}]}`,
+			wantErr: true,
+			errMsg:  "unexpected result shape",
+		},
+		{
 			name:    "affected invalid",
 			body:    `{"results":[{"type":"ok","response":{"type":"execute","result":{"affected_row_count":"x"}}}]}`,
 			wantErr: true,

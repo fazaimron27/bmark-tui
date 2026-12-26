@@ -23,6 +23,8 @@ type capturedRequest struct {
 	ContentType   string
 	Body          []byte
 	Statements    []capturedStatement
+	BatchSteps    []capturedStatement
+	BatchOp       bool
 	CloseOp       bool
 }
 
@@ -37,13 +39,19 @@ func captureRequest(t *testing.T, r *http.Request) capturedRequest {
 	if err != nil {
 		t.Fatalf("read request body: %v", err)
 	}
+	type decodedStmt struct {
+		SQL  string           `json:"sql"`
+		Args []map[string]any `json:"args"`
+	}
 	var decoded struct {
 		Requests []struct {
-			Type string `json:"type"`
-			Stmt *struct {
-				SQL  string           `json:"sql"`
-				Args []map[string]any `json:"args"`
-			} `json:"stmt"`
+			Type  string       `json:"type"`
+			Stmt  *decodedStmt `json:"stmt"`
+			Batch *struct {
+				Steps []struct {
+					Stmt *decodedStmt `json:"stmt"`
+				} `json:"steps"`
+			} `json:"batch"`
 		} `json:"requests"`
 	}
 	if err := json.Unmarshal(body, &decoded); err != nil {
@@ -61,7 +69,24 @@ func captureRequest(t *testing.T, r *http.Request) capturedRequest {
 			captured.CloseOp = true
 			continue
 		}
-		if req.Stmt == nil {
+		if req.Type == "batch" {
+			captured.BatchOp = true
+			if req.Batch == nil {
+				t.Fatalf("batch request without batch body: %s", body)
+			}
+			for _, step := range req.Batch.Steps {
+				if step.Stmt == nil {
+					t.Fatalf("batch step without stmt: %s", body)
+				}
+				stmt := capturedStatement{SQL: step.Stmt.SQL}
+				for _, arg := range step.Stmt.Args {
+					stmt.Args = append(stmt.Args, decodeCapturedArg(t, arg))
+				}
+				captured.BatchSteps = append(captured.BatchSteps, stmt)
+			}
+			continue
+		}
+		if req.Type != "execute" || req.Stmt == nil {
 			t.Fatalf("execute request without stmt: %s", body)
 		}
 		stmt := capturedStatement{SQL: req.Stmt.SQL}
@@ -223,6 +248,63 @@ func pipelineBody(t *testing.T, specs ...resultSpec) []byte {
 	body, err := json.Marshal(map[string]any{"results": results})
 	if err != nil {
 		t.Fatalf("marshal pipeline response: %v", err)
+	}
+	return body
+}
+
+func batchPipelineBody(t *testing.T, steps int) []byte {
+	t.Helper()
+	results := make([]any, steps)
+	errors := make([]any, steps)
+	for i := 0; i < steps; i++ {
+		results[i] = map[string]any{"cols": []any{}, "rows": []any{}}
+	}
+	body, err := json.Marshal(map[string]any{"results": []any{
+		map[string]any{
+			"type": "ok",
+			"response": map[string]any{
+				"type": "batch",
+				"result": map[string]any{
+					"step_results": results,
+					"step_errors":  errors,
+				},
+			},
+		},
+		map[string]any{"type": "ok", "response": map[string]any{"type": "close"}},
+	}})
+	if err != nil {
+		t.Fatalf("marshal batch pipeline response: %v", err)
+	}
+	return body
+}
+
+func batchPipelineBodyWithError(t *testing.T, steps, errorStep int, message string) []byte {
+	t.Helper()
+	results := make([]any, steps)
+	errors := make([]any, steps)
+	for i := 0; i < steps; i++ {
+		if i == errorStep {
+			results[i] = nil
+			errors[i] = map[string]any{"message": message}
+			continue
+		}
+		results[i] = map[string]any{"cols": []any{}, "rows": []any{}}
+	}
+	body, err := json.Marshal(map[string]any{"results": []any{
+		map[string]any{
+			"type": "ok",
+			"response": map[string]any{
+				"type": "batch",
+				"result": map[string]any{
+					"step_results": results,
+					"step_errors":  errors,
+				},
+			},
+		},
+		map[string]any{"type": "ok", "response": map[string]any{"type": "close"}},
+	}})
+	if err != nil {
+		t.Fatalf("marshal batch pipeline response: %v", err)
 	}
 	return body
 }
@@ -393,6 +475,70 @@ func TestHTTPClientExecuteErrors(t *testing.T) {
 	})
 }
 
+func TestHTTPClientDoesNotFollowRedirects(t *testing.T) {
+	t.Parallel()
+
+	var targetHits int
+	var targetAuth string
+	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		targetHits++
+		targetAuth = r.Header.Get("Authorization")
+		w.Header().Set("Content-Type", "application/json")
+		_, _ = w.Write(pipelineBody(t, resultSpec{}))
+	}))
+	t.Cleanup(target.Close)
+
+	redirector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, target.URL+"/v2/pipeline", http.StatusTemporaryRedirect)
+	}))
+	t.Cleanup(redirector.Close)
+
+	client := &HTTPClient{HTTP: &http.Client{Timeout: time.Second}}
+	_, err := client.Execute(context.Background(), Config{URL: redirector.URL, AuthToken: "secret-token"}, []Statement{{SQL: "SELECT 1"}})
+	var httpErr *HTTPError
+	if !errors.As(err, &httpErr) {
+		t.Fatalf("Execute() error = %v, want *HTTPError for redirect", err)
+	}
+	if httpErr.Status != http.StatusTemporaryRedirect {
+		t.Fatalf("status = %d, want %d", httpErr.Status, http.StatusTemporaryRedirect)
+	}
+	if targetHits != 0 {
+		t.Fatalf("redirect target received %d requests (authorization %q), want 0", targetHits, targetAuth)
+	}
+}
+
+type zeroReader struct{}
+
+func (zeroReader) Read(p []byte) (int, error) {
+	for i := range p {
+		p[i] = 0
+	}
+	return len(p), nil
+}
+
+func TestHTTPClientOversizedResponseIsRemoteError(t *testing.T) {
+	t.Parallel()
+
+	rt := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     make(http.Header),
+			Body:       io.NopCloser(io.LimitReader(zeroReader{}, MaxResponseBody+1)),
+			Request:    r,
+		}, nil
+	})
+	client := &HTTPClient{HTTP: &http.Client{Transport: rt}}
+	_, err := client.Execute(context.Background(), Config{URL: "https://remote.example", AuthToken: "tok"}, []Statement{{SQL: "SELECT 1"}})
+	var remoteErr *RemoteError
+	if !errors.As(err, &remoteErr) || remoteErr.Message != "response body too large" {
+		t.Fatalf("Execute() error = %v, want RemoteError response body too large", err)
+	}
+	var transportErr *TransportError
+	if errors.As(err, &transportErr) {
+		t.Fatalf("Execute() error = %v, must not be classified as TransportError", err)
+	}
+}
+
 func TestHTTPClientExecuteClosesBody(t *testing.T) {
 	t.Parallel()
 
@@ -449,10 +595,45 @@ func TestReadCapped(t *testing.T) {
 	}
 }
 
+func schemaInfoResult(cols, pk map[string]bool) resultSpec {
+	rows := make([][]any, 0, len(cols))
+	cid := int64(0)
+	for _, col := range remoteColumns {
+		if !cols[col.Name] {
+			continue
+		}
+		pkValue := int64(0)
+		if pk[col.Name] {
+			pkValue = 1
+		}
+		rows = append(rows, []any{cid, col.Name, "TEXT", int64(0), pkValue})
+		cid++
+	}
+	return resultSpec{
+		Cols: []string{"cid", "name", "type", "notnull", "pk"},
+		Rows: rows,
+	}
+}
+
+func alterColumnName(sql string) string {
+	const prefix = "ALTER TABLE links ADD COLUMN "
+	if !strings.HasPrefix(sql, prefix) {
+		return ""
+	}
+	rest := strings.TrimPrefix(sql, prefix)
+	fields := strings.Fields(rest)
+	if len(fields) == 0 {
+		return ""
+	}
+	return fields[0]
+}
+
 func TestHTTPClientEnsureSchema(t *testing.T) {
 	t.Parallel()
 
 	t.Run("creates table and backfills missing columns in order", func(t *testing.T) {
+		cols := map[string]bool{"short_alias": true, "original_url": true}
+		pk := map[string]bool{"short_alias": true}
 		var alters []string
 		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
 			if len(req.Statements) != 1 {
@@ -463,18 +644,17 @@ func TestHTTPClientEnsureSchema(t *testing.T) {
 			case strings.HasPrefix(sql, "CREATE TABLE"):
 				return http.StatusOK, pipelineBody(t, resultSpec{})
 			case sql == "PRAGMA table_info(links)":
-				return http.StatusOK, pipelineBody(t, resultSpec{
-					Cols: []string{"cid", "name", "type"},
-					Rows: [][]any{
-						{int64(0), "short_alias", "TEXT"},
-						{int64(1), "original_url", "TEXT"},
-					},
-				})
+				return http.StatusOK, pipelineBody(t, schemaInfoResult(cols, pk))
 			case strings.HasPrefix(sql, "ALTER TABLE"):
 				alters = append(alters, sql)
-				if strings.Contains(sql, "tags") {
+				name := alterColumnName(sql)
+				if name == "tags" {
+					// Simulate a concurrent schema update: the column appears
+					// even though this ALTER reports a duplicate.
+					cols[name] = true
 					return http.StatusOK, pipelineBody(t, resultSpec{Err: "duplicate column name: tags"})
 				}
+				cols[name] = true
 				return http.StatusOK, pipelineBody(t, resultSpec{})
 			default:
 				t.Fatalf("unexpected SQL: %s", sql)
@@ -487,8 +667,8 @@ func TestHTTPClientEnsureSchema(t *testing.T) {
 		}
 
 		recorded := hs.recorded()
-		if len(recorded) != 7 {
-			t.Fatalf("requests = %d, want 7", len(recorded))
+		if len(recorded) != 8 {
+			t.Fatalf("requests = %d, want 8", len(recorded))
 		}
 		wantCreate := "CREATE TABLE IF NOT EXISTS links (" +
 			"short_alias TEXT PRIMARY KEY, " +
@@ -500,9 +680,6 @@ func TestHTTPClientEnsureSchema(t *testing.T) {
 			"deleted_at TEXT)"
 		if recorded[0].Statements[0].SQL != wantCreate {
 			t.Errorf("create SQL =\n%s\nwant:\n%s", recorded[0].Statements[0].SQL, wantCreate)
-		}
-		if recorded[1].Statements[0].SQL != "PRAGMA table_info(links)" {
-			t.Errorf("second SQL = %q", recorded[1].Statements[0].SQL)
 		}
 		wantAlters := []string{
 			"ALTER TABLE links ADD COLUMN tags TEXT NOT NULL DEFAULT ''",
@@ -516,7 +693,10 @@ func TestHTTPClientEnsureSchema(t *testing.T) {
 		}
 	})
 
-	t.Run("strips primary key when backfilling all columns", func(t *testing.T) {
+	t.Run("strips primary key and ensures unique index when backfilling all columns", func(t *testing.T) {
+		cols := map[string]bool{}
+		pk := map[string]bool{}
+		indexCreated := false
 		var alters []string
 		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
 			sql := req.Statements[0].SQL
@@ -524,9 +704,27 @@ func TestHTTPClientEnsureSchema(t *testing.T) {
 			case strings.HasPrefix(sql, "CREATE TABLE"):
 				return http.StatusOK, pipelineBody(t, resultSpec{})
 			case sql == "PRAGMA table_info(links)":
-				return http.StatusOK, pipelineBody(t, resultSpec{Cols: []string{"name"}, Rows: [][]any{}})
+				return http.StatusOK, pipelineBody(t, schemaInfoResult(cols, pk))
+			case sql == "PRAGMA index_list(links)":
+				rows := [][]any{}
+				if indexCreated {
+					rows = append(rows, []any{int64(0), "bmark_tui_links_short_alias_unique", int64(1), "c", int64(0)})
+				}
+				return http.StatusOK, pipelineBody(t, resultSpec{
+					Cols: []string{"seq", "name", "unique", "origin", "partial"},
+					Rows: rows,
+				})
+			case sql == "PRAGMA index_info('bmark_tui_links_short_alias_unique')":
+				return http.StatusOK, pipelineBody(t, resultSpec{
+					Cols: []string{"seqno", "cid", "name"},
+					Rows: [][]any{{int64(0), int64(0), "short_alias"}},
+				})
 			case strings.HasPrefix(sql, "ALTER TABLE"):
 				alters = append(alters, sql)
+				cols[alterColumnName(sql)] = true
+				return http.StatusOK, pipelineBody(t, resultSpec{})
+			case strings.HasPrefix(sql, "CREATE UNIQUE INDEX"):
+				indexCreated = true
 				return http.StatusOK, pipelineBody(t, resultSpec{})
 			default:
 				t.Fatalf("unexpected SQL: %s", sql)
@@ -539,27 +737,24 @@ func TestHTTPClientEnsureSchema(t *testing.T) {
 		if len(alters) != 7 || alters[0] != "ALTER TABLE links ADD COLUMN short_alias TEXT" {
 			t.Fatalf("alters = %#v", alters)
 		}
+		if !indexCreated {
+			t.Fatal("EnsureSchema did not create the unique short_alias index")
+		}
 	})
 
 	t.Run("complete schema issues no alters", func(t *testing.T) {
+		cols := map[string]bool{}
+		pk := map[string]bool{"short_alias": true}
+		for _, col := range remoteColumns {
+			cols[col.Name] = true
+		}
 		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
 			sql := req.Statements[0].SQL
 			if strings.HasPrefix(sql, "CREATE TABLE") {
 				return http.StatusOK, pipelineBody(t, resultSpec{})
 			}
 			if sql == "PRAGMA table_info(links)" {
-				return http.StatusOK, pipelineBody(t, resultSpec{
-					Cols: []string{"cid", "name", "type", "notnull"},
-					Rows: [][]any{
-						{int64(0), "deleted_at", "TEXT", int64(0)},
-						{int64(1), "short_alias", "TEXT", int64(1)},
-						{int64(2), "original_url", "TEXT", int64(1)},
-						{int64(3), "tags", "TEXT", int64(1)},
-						{int64(4), "visit_count", "INTEGER", int64(1)},
-						{int64(5), "inserted_at", "TEXT", int64(1)},
-						{int64(6), "updated_at", "TEXT", int64(1)},
-					},
-				})
+				return http.StatusOK, pipelineBody(t, schemaInfoResult(cols, pk))
 			}
 			t.Fatalf("unexpected SQL: %s", sql)
 			return http.StatusOK, pipelineBody(t)
@@ -569,6 +764,97 @@ func TestHTTPClientEnsureSchema(t *testing.T) {
 		}
 		if len(hs.recorded()) != 2 {
 			t.Fatalf("requests = %d, want 2", len(hs.recorded()))
+		}
+	})
+
+	t.Run("table without primary key receives unique index", func(t *testing.T) {
+		cols := map[string]bool{}
+		for _, col := range remoteColumns {
+			cols[col.Name] = true
+		}
+		indexCreated := false
+		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+			sql := req.Statements[0].SQL
+			switch {
+			case strings.HasPrefix(sql, "CREATE TABLE"):
+				return http.StatusOK, pipelineBody(t, resultSpec{})
+			case sql == "PRAGMA table_info(links)":
+				return http.StatusOK, pipelineBody(t, schemaInfoResult(cols, map[string]bool{}))
+			case sql == "PRAGMA index_list(links)":
+				rows := [][]any{}
+				if indexCreated {
+					rows = append(rows, []any{int64(0), "bmark_tui_links_short_alias_unique", int64(1), "c", int64(0)})
+				}
+				return http.StatusOK, pipelineBody(t, resultSpec{
+					Cols: []string{"seq", "name", "unique", "origin", "partial"},
+					Rows: rows,
+				})
+			case sql == "PRAGMA index_info('bmark_tui_links_short_alias_unique')":
+				return http.StatusOK, pipelineBody(t, resultSpec{
+					Cols: []string{"seqno", "cid", "name"},
+					Rows: [][]any{{int64(0), int64(0), "short_alias"}},
+				})
+			case strings.HasPrefix(sql, "CREATE UNIQUE INDEX"):
+				indexCreated = true
+				return http.StatusOK, pipelineBody(t, resultSpec{})
+			default:
+				t.Fatalf("unexpected SQL: %s", sql)
+			}
+			return http.StatusOK, pipelineBody(t)
+		})
+		if err := NewHTTPClient().EnsureSchema(context.Background(), hs.config("tok", nil)); err != nil {
+			t.Fatalf("EnsureSchema() error = %v", err)
+		}
+		if !indexCreated {
+			t.Fatal("EnsureSchema did not create unique index")
+		}
+		if len(hs.recorded()) != 6 {
+			t.Fatalf("requests = %d, want 6", len(hs.recorded()))
+		}
+	})
+
+	t.Run("partial unique index is not sufficient", func(t *testing.T) {
+		cols := map[string]bool{}
+		for _, col := range remoteColumns {
+			cols[col.Name] = true
+		}
+		created := false
+		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+			sql := req.Statements[0].SQL
+			switch {
+			case strings.HasPrefix(sql, "CREATE TABLE"):
+				return http.StatusOK, pipelineBody(t, resultSpec{})
+			case sql == "PRAGMA table_info(links)":
+				return http.StatusOK, pipelineBody(t, schemaInfoResult(cols, map[string]bool{}))
+			case sql == "PRAGMA index_list(links)":
+				rows := [][]any{
+					{int64(0), "partial_alias", int64(1), "c", int64(1)},
+				}
+				if created {
+					rows = append(rows, []any{int64(1), "full_alias", int64(1), "c", int64(0)})
+				}
+				return http.StatusOK, pipelineBody(t, resultSpec{
+					Cols: []string{"seq", "name", "unique", "origin", "partial"},
+					Rows: rows,
+				})
+			case strings.HasPrefix(sql, "PRAGMA index_info("):
+				return http.StatusOK, pipelineBody(t, resultSpec{
+					Cols: []string{"seqno", "cid", "name"},
+					Rows: [][]any{{int64(0), int64(0), "short_alias"}},
+				})
+			case strings.HasPrefix(sql, "CREATE UNIQUE INDEX"):
+				created = true
+				return http.StatusOK, pipelineBody(t, resultSpec{})
+			default:
+				t.Fatalf("unexpected SQL: %s", sql)
+			}
+			return http.StatusOK, pipelineBody(t)
+		})
+		if err := NewHTTPClient().EnsureSchema(context.Background(), hs.config("tok", nil)); err != nil {
+			t.Fatalf("EnsureSchema() error = %v", err)
+		}
+		if !created {
+			t.Fatal("EnsureSchema accepted a partial unique index without creating a full one")
 		}
 	})
 
@@ -600,6 +886,129 @@ func TestHTTPClientEnsureSchema(t *testing.T) {
 			t.Fatalf("EnsureSchema() error = %v", err)
 		}
 	})
+
+	t.Run("non-duplicate alter failure propagates", func(t *testing.T) {
+		cols := map[string]bool{"short_alias": true, "original_url": true}
+		pk := map[string]bool{"short_alias": true}
+		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+			sql := req.Statements[0].SQL
+			switch {
+			case strings.HasPrefix(sql, "CREATE TABLE"):
+				return http.StatusOK, pipelineBody(t, resultSpec{})
+			case sql == "PRAGMA table_info(links)":
+				return http.StatusOK, pipelineBody(t, schemaInfoResult(cols, pk))
+			case strings.HasPrefix(sql, "ALTER TABLE"):
+				return http.StatusOK, pipelineBody(t, resultSpec{Err: "not authorized"})
+			default:
+				t.Fatalf("unexpected SQL: %s", sql)
+			}
+			return http.StatusOK, pipelineBody(t)
+		})
+		err := NewHTTPClient().EnsureSchema(context.Background(), hs.config("tok", nil))
+		if err == nil || !strings.Contains(err.Error(), "add remote column tags") {
+			t.Fatalf("EnsureSchema() error = %v, want add remote column error", err)
+		}
+		var remoteErr *RemoteError
+		if !errors.As(err, &remoteErr) {
+			t.Fatalf("EnsureSchema() error = %v, want wrapped RemoteError", err)
+		}
+		if len(hs.recorded()) != 3 {
+			t.Fatalf("requests = %d, want 3", len(hs.recorded()))
+		}
+	})
+
+	t.Run("duplicate alter tolerated only if column exists", func(t *testing.T) {
+		cols := map[string]bool{"short_alias": true, "original_url": true}
+		pk := map[string]bool{"short_alias": true}
+		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+			sql := req.Statements[0].SQL
+			switch {
+			case strings.HasPrefix(sql, "CREATE TABLE"):
+				return http.StatusOK, pipelineBody(t, resultSpec{})
+			case sql == "PRAGMA table_info(links)":
+				return http.StatusOK, pipelineBody(t, schemaInfoResult(cols, pk))
+			case strings.HasPrefix(sql, "ALTER TABLE"):
+				if alterColumnName(sql) == "tags" {
+					return http.StatusOK, pipelineBody(t, resultSpec{Err: "duplicate column name: tags"})
+				}
+				cols[alterColumnName(sql)] = true
+				return http.StatusOK, pipelineBody(t, resultSpec{})
+			default:
+				t.Fatalf("unexpected SQL: %s", sql)
+			}
+			return http.StatusOK, pipelineBody(t)
+		})
+		err := NewHTTPClient().EnsureSchema(context.Background(), hs.config("tok", nil))
+		var remoteErr *RemoteError
+		if !errors.As(err, &remoteErr) || !strings.Contains(remoteErr.Message, "missing column tags") {
+			t.Fatalf("EnsureSchema() error = %v, want missing column tags", err)
+		}
+	})
+
+	t.Run("malformed pragma response errors", func(t *testing.T) {
+		tests := []struct {
+			name string
+			spec resultSpec
+		}{
+			{
+				name: "missing name column",
+				spec: resultSpec{Cols: []string{"cid", "type"}, Rows: [][]any{}},
+			},
+			{
+				name: "short row",
+				spec: resultSpec{Cols: []string{"cid", "name"}, Rows: [][]any{{int64(0)}}},
+			},
+			{
+				name: "invalid name cell",
+				spec: resultSpec{Cols: []string{"cid", "name"}, Rows: [][]any{{int64(0), int64(7)}}},
+			},
+		}
+		for _, tt := range tests {
+			t.Run(tt.name, func(t *testing.T) {
+				hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+					sql := req.Statements[0].SQL
+					if strings.HasPrefix(sql, "CREATE TABLE") {
+						return http.StatusOK, pipelineBody(t, resultSpec{})
+					}
+					return http.StatusOK, pipelineBody(t, tt.spec)
+				})
+				err := NewHTTPClient().EnsureSchema(context.Background(), hs.config("tok", nil))
+				var remoteErr *RemoteError
+				if !errors.As(err, &remoteErr) || !strings.Contains(remoteErr.Message, "malformed schema response") {
+					t.Fatalf("EnsureSchema() error = %v, want malformed schema response", err)
+				}
+			})
+		}
+	})
+
+	t.Run("malformed index metadata errors", func(t *testing.T) {
+		cols := map[string]bool{}
+		for _, col := range remoteColumns {
+			cols[col.Name] = true
+		}
+		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+			sql := req.Statements[0].SQL
+			switch {
+			case strings.HasPrefix(sql, "CREATE TABLE"):
+				return http.StatusOK, pipelineBody(t, resultSpec{})
+			case sql == "PRAGMA table_info(links)":
+				return http.StatusOK, pipelineBody(t, schemaInfoResult(cols, map[string]bool{}))
+			case sql == "PRAGMA index_list(links)":
+				return http.StatusOK, pipelineBody(t, resultSpec{
+					Cols: []string{"seq", "name"},
+					Rows: [][]any{{int64(0), "idx"}},
+				})
+			default:
+				t.Fatalf("unexpected SQL: %s", sql)
+			}
+			return http.StatusOK, pipelineBody(t)
+		})
+		err := NewHTTPClient().EnsureSchema(context.Background(), hs.config("tok", nil))
+		var remoteErr *RemoteError
+		if !errors.As(err, &remoteErr) || !strings.Contains(remoteErr.Message, "malformed schema response") {
+			t.Fatalf("EnsureSchema() error = %v, want malformed schema response", err)
+		}
+	})
 }
 
 func TestHTTPClientInspectSchemaReadOnly(t *testing.T) {
@@ -629,6 +1038,23 @@ func TestHTTPClientInspectSchemaReadOnly(t *testing.T) {
 		}
 		if len(hs.recorded()) != 2 {
 			t.Fatalf("requests = %d, want 2", len(hs.recorded()))
+		}
+	})
+
+	t.Run("malformed schema response", func(t *testing.T) {
+		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+			return http.StatusOK, pipelineBody(t, resultSpec{
+				Cols: []string{"cid"},
+				Rows: [][]any{{int64(0)}},
+			})
+		})
+		columns, exists, err := NewHTTPClient().InspectSchema(context.Background(), hs.config("tok", nil))
+		var remoteErr *RemoteError
+		if !errors.As(err, &remoteErr) || !strings.Contains(remoteErr.Message, "malformed schema response") {
+			t.Fatalf("InspectSchema() error = %v, want malformed schema response", err)
+		}
+		if exists || columns != nil {
+			t.Fatalf("InspectSchema() = (%#v, %v), want zero values", columns, exists)
 		}
 	})
 
@@ -792,10 +1218,9 @@ func TestHTTPClientUpsertLinks(t *testing.T) {
 		}
 	})
 
-	t.Run("encrypts and upserts all rows in one pipeline", func(t *testing.T) {
+	t.Run("encrypts and upserts all rows in one transactional batch", func(t *testing.T) {
 		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
-			specs := make([]resultSpec, len(req.Statements))
-			return http.StatusOK, pipelineBody(t, specs...)
+			return http.StatusOK, batchPipelineBody(t, len(req.BatchSteps))
 		})
 		links := []RemoteLink{
 			{
@@ -829,13 +1254,17 @@ func TestHTTPClientUpsertLinks(t *testing.T) {
 			t.Fatalf("requests = %d, want 1", len(recorded))
 		}
 		req := recorded[0]
-		if len(req.Statements) != 2 || !req.CloseOp {
-			t.Fatalf("statements = %d, close = %v", len(req.Statements), req.CloseOp)
+		if !req.BatchOp || len(req.BatchSteps) != 5 || len(req.Statements) != 0 || !req.CloseOp {
+			t.Fatalf("batch = %v steps = %d statements = %d close = %v", req.BatchOp, len(req.BatchSteps), len(req.Statements), req.CloseOp)
+		}
+		if req.BatchSteps[0].SQL != "BEGIN" || req.BatchSteps[3].SQL != "COMMIT" || req.BatchSteps[4].SQL != "ROLLBACK" {
+			t.Fatalf("transaction wrapper steps = %#v", req.BatchSteps)
 		}
 		if req.Authorization != "Bearer tok" {
 			t.Errorf("authorization = %q", req.Authorization)
 		}
-		for i, stmt := range req.Statements {
+		for i := 1; i <= 2; i++ {
+			stmt := req.BatchSteps[i]
 			if stmt.SQL != wantSQL {
 				t.Errorf("statement %d SQL = %q", i, stmt.SQL)
 			}
@@ -844,7 +1273,7 @@ func TestHTTPClientUpsertLinks(t *testing.T) {
 			}
 		}
 
-		args := req.Statements[0].Args
+		args := req.BatchSteps[1].Args
 		if args[0] != "gh" || args[3] != int64(5) || args[6] != nil {
 			t.Errorf("non-sensitive args = %#v", args)
 		}
@@ -865,7 +1294,7 @@ func TestHTTPClientUpsertLinks(t *testing.T) {
 			t.Errorf("decrypted tags = (%q, %v)", plainTags, err)
 		}
 
-		args2 := req.Statements[1].Args
+		args2 := req.BatchSteps[2].Args
 		if args2[2] != "" {
 			t.Errorf("empty tags changed: %#v", args2[2])
 		}
@@ -875,8 +1304,8 @@ func TestHTTPClientUpsertLinks(t *testing.T) {
 	})
 
 	t.Run("nil key leaves fields cleartext", func(t *testing.T) {
-		hs := newHranaServer(t, func(_ capturedRequest) (int, []byte) {
-			return http.StatusOK, pipelineBody(t, resultSpec{})
+		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+			return http.StatusOK, batchPipelineBody(t, len(req.BatchSteps))
 		})
 		links := []RemoteLink{{
 			"short_alias": "gh", "original_url": "https://github.com", "tags": "dev",
@@ -886,7 +1315,7 @@ func TestHTTPClientUpsertLinks(t *testing.T) {
 		if _, err := NewHTTPClient().UpsertLinks(context.Background(), hs.config("tok", nil), links); err != nil {
 			t.Fatalf("UpsertLinks() error = %v", err)
 		}
-		args := hs.recorded()[0].Statements[0].Args
+		args := hs.recorded()[0].BatchSteps[1].Args
 		if args[1] != "https://github.com" || args[2] != "dev" {
 			t.Fatalf("args = %#v, want cleartext", args)
 		}
@@ -911,8 +1340,8 @@ func TestHTTPClientUpsertLinks(t *testing.T) {
 	})
 
 	t.Run("remote error propagates", func(t *testing.T) {
-		hs := newHranaServer(t, func(capturedRequest) (int, []byte) {
-			return http.StatusOK, pipelineBody(t, resultSpec{Err: "constraint failed"})
+		hs := newHranaServer(t, func(req capturedRequest) (int, []byte) {
+			return http.StatusOK, batchPipelineBodyWithError(t, len(req.BatchSteps), 1, "constraint failed")
 		})
 		links := []RemoteLink{{
 			"short_alias": "gh", "original_url": "https://github.com", "tags": "",
@@ -923,6 +1352,28 @@ func TestHTTPClientUpsertLinks(t *testing.T) {
 		var remoteErr *RemoteError
 		if !errors.As(err, &remoteErr) || remoteErr.Message != "constraint failed" {
 			t.Fatalf("UpsertLinks() error = %v", err)
+		}
+	})
+	t.Run("malformed batch response errors", func(t *testing.T) {
+		links := []RemoteLink{{
+			"short_alias": "gh", "original_url": "https://github.com", "tags": "",
+			"visit_count": int64(1), "inserted_at": "2026-01-01T00:00:00",
+			"updated_at": "2026-01-01T00:00:00", "deleted_at": nil,
+		}}
+		bodies := []string{
+			`{"results":[{"type":"ok","response":{"type":"batch","result":{"step_results":[]}}},{"type":"ok","response":{"type":"close"}}]}`,
+			`{"results":[{"type":"ok","response":{"type":"batch","result":{"step_errors":[]}}},{"type":"ok","response":{"type":"close"}}]}`,
+			`{"results":[{"type":"ok","response":{"type":"batch","result":{"step_results":[null],"step_errors":[null]}}},{"type":"ok","response":{"type":"close"}}]}`,
+		}
+		for i, body := range bodies {
+			hs := newHranaServer(t, func(capturedRequest) (int, []byte) {
+				return http.StatusOK, []byte(body)
+			})
+			_, err := NewHTTPClient().UpsertLinks(context.Background(), hs.config("tok", nil), links)
+			var remoteErr *RemoteError
+			if !errors.As(err, &remoteErr) {
+				t.Fatalf("case %d: UpsertLinks() error = %v, want RemoteError", i, err)
+			}
 		}
 	})
 }

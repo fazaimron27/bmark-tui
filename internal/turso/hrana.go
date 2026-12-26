@@ -20,11 +20,35 @@ type RequestBody struct {
 	Requests []Request `json:"requests"`
 }
 
-// Request is one pipeline operation: either an execute request or the trailing
-// close op.
+// Request is one pipeline operation: an execute request, a transactional
+// batch request, or the trailing close op.
 type Request struct {
-	Type string         `json:"type"`
-	Stmt *StatementBody `json:"stmt,omitempty"`
+	Type  string         `json:"type"`
+	Stmt  *StatementBody `json:"stmt,omitempty"`
+	Batch *BatchBody     `json:"batch,omitempty"`
+}
+
+// BatchBody is a Hrana batch, which executes steps sequentially on one stream.
+// A batch is not implicitly transactional; BuildBatchRequests wraps statements
+// in explicit BEGIN/COMMIT/ROLLBACK steps with Hrana conditions.
+type BatchBody struct {
+	Steps []BatchStep `json:"steps"`
+}
+
+// BatchStep is one statement in a batch. When Condition is present the step
+// runs only if the condition evaluates true; otherwise both its result and
+// error entries are null.
+type BatchStep struct {
+	Stmt      *StatementBody  `json:"stmt"`
+	Condition *BatchCondition `json:"condition,omitempty"`
+}
+
+// BatchCondition is a Hrana batch condition expression.
+type BatchCondition struct {
+	Type  string           `json:"type"`
+	Step  *int             `json:"step,omitempty"`
+	Cond  *BatchCondition  `json:"cond,omitempty"`
+	Conds []BatchCondition `json:"conds,omitempty"`
 }
 
 // StatementBody is the encoded statement inside an execute request.
@@ -76,21 +100,87 @@ type Result struct {
 func BuildRequests(statements []Statement) (RequestBody, error) {
 	requests := make([]Request, 0, len(statements)+1)
 	for _, stmt := range statements {
-		args := make([]TypedValue, 0, len(stmt.Args))
-		for _, arg := range stmt.Args {
-			encoded, err := encodeValue(arg)
-			if err != nil {
-				return RequestBody{}, err
-			}
-			args = append(args, encoded)
+		body, err := buildStatementBody(stmt)
+		if err != nil {
+			return RequestBody{}, err
 		}
 		requests = append(requests, Request{
 			Type: "execute",
-			Stmt: &StatementBody{SQL: stmt.SQL, Args: args},
+			Stmt: &body,
 		})
 	}
 	requests = append(requests, Request{Type: "close"})
 	return RequestBody{Requests: requests}, nil
+}
+
+// BatchTransactionSteps returns the number of batch steps BuildBatchRequests
+// emits for statements: BEGIN, one step per statement, COMMIT, and ROLLBACK.
+func BatchTransactionSteps(statements int) int {
+	return statements + 3
+}
+
+// BuildBatchRequests wraps statements in one Hrana batch request that executes
+// an explicit transaction on a single stream. BEGIN runs first; each statement
+// is conditioned on the previous step succeeding; COMMIT runs only after the
+// last statement succeeds; ROLLBACK runs whenever COMMIT did not succeed. A
+// failed or interrupted transaction therefore never leaves partial writes.
+func BuildBatchRequests(statements []Statement) (RequestBody, error) {
+	steps := make([]BatchStep, 0, BatchTransactionSteps(len(statements)))
+	begin := StatementBody{SQL: "BEGIN", Args: []TypedValue{}}
+	steps = append(steps, BatchStep{Stmt: &begin})
+
+	previousStep := 0
+	for _, stmt := range statements {
+		body, err := buildStatementBody(stmt)
+		if err != nil {
+			return RequestBody{}, err
+		}
+		stepIndex := previousStep
+		steps = append(steps, BatchStep{
+			Stmt:      &body,
+			Condition: okCondition(stepIndex),
+		})
+		previousStep++
+	}
+
+	commit := StatementBody{SQL: "COMMIT", Args: []TypedValue{}}
+	commitIndex := len(steps)
+	steps = append(steps, BatchStep{
+		Stmt:      &commit,
+		Condition: okCondition(previousStep),
+	})
+
+	rollback := StatementBody{SQL: "ROLLBACK", Args: []TypedValue{}}
+	rollbackStep := commitIndex
+	steps = append(steps, BatchStep{
+		Stmt: &rollback,
+		Condition: &BatchCondition{
+			Type: "not",
+			Cond: okCondition(rollbackStep),
+		},
+	})
+
+	requests := []Request{
+		{Type: "batch", Batch: &BatchBody{Steps: steps}},
+		{Type: "close"},
+	}
+	return RequestBody{Requests: requests}, nil
+}
+
+func okCondition(step int) *BatchCondition {
+	return &BatchCondition{Type: "ok", Step: &step}
+}
+
+func buildStatementBody(stmt Statement) (StatementBody, error) {
+	args := make([]TypedValue, 0, len(stmt.Args))
+	for _, arg := range stmt.Args {
+		encoded, err := encodeValue(arg)
+		if err != nil {
+			return StatementBody{}, err
+		}
+		args = append(args, encoded)
+	}
+	return StatementBody{SQL: stmt.SQL, Args: args}, nil
 }
 
 func encodeValue(value any) (TypedValue, error) {
@@ -214,6 +304,124 @@ func DecodeResults(body []byte) ([]Result, error) {
 	return results, nil
 }
 
+// DecodeBatchResult validates the response to a pipeline containing one batch
+// request with expectedSteps steps. Any batch step error is returned as a
+// *RemoteError; the first error in step order wins so an original statement
+// failure is not masked by a later rollback error.
+func DecodeBatchResult(body []byte, expectedSteps int) error {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(body, &top); err != nil {
+		return &RemoteError{Message: "malformed pipeline response"}
+	}
+	rawResults, ok := top["results"]
+	if !ok {
+		return &RemoteError{Message: "malformed pipeline response"}
+	}
+	var entries []json.RawMessage
+	if err := json.Unmarshal(rawResults, &entries); err != nil {
+		return &RemoteError{Message: "malformed pipeline response"}
+	}
+
+	batchResponses := 0
+	for _, entry := range entries {
+		var result map[string]json.RawMessage
+		if err := json.Unmarshal(entry, &result); err != nil {
+			return &RemoteError{Message: "unexpected result shape"}
+		}
+		var resultType string
+		if rawType, ok := result["type"]; ok {
+			if err := json.Unmarshal(rawType, &resultType); err != nil {
+				return &RemoteError{Message: "unexpected result shape"}
+			}
+		}
+		switch resultType {
+		case "ok":
+			var response map[string]json.RawMessage
+			rawResponse, ok := result["response"]
+			if !ok || json.Unmarshal(rawResponse, &response) != nil {
+				return &RemoteError{Message: "unexpected result shape"}
+			}
+			var responseType string
+			if rawRespType, ok := response["type"]; ok {
+				_ = json.Unmarshal(rawRespType, &responseType)
+			}
+			if responseType == "close" {
+				continue
+			}
+			if responseType != "batch" {
+				return &RemoteError{Message: "unexpected result shape"}
+			}
+			rawResult, ok := response["result"]
+			if !ok {
+				return &RemoteError{Message: "unexpected result shape"}
+			}
+			if err := decodeBatchResult(rawResult, expectedSteps); err != nil {
+				return err
+			}
+			batchResponses++
+		case "error":
+			var errObj struct {
+				Message *string `json:"message"`
+			}
+			rawErr, ok := result["error"]
+			if !ok || json.Unmarshal(rawErr, &errObj) != nil || errObj.Message == nil {
+				return &RemoteError{Message: "unexpected result shape"}
+			}
+			return &RemoteError{Message: *errObj.Message}
+		default:
+			return &RemoteError{Message: "unexpected result shape"}
+		}
+	}
+	if batchResponses != 1 {
+		return &RemoteError{Message: "malformed pipeline response: unexpected result count"}
+	}
+	return nil
+}
+
+func decodeBatchResult(raw json.RawMessage, expectedSteps int) error {
+	var obj map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &obj); err != nil {
+		return &RemoteError{Message: "unexpected result shape"}
+	}
+
+	rawErrors, ok := obj["step_errors"]
+	if !ok {
+		return &RemoteError{Message: "unexpected result shape"}
+	}
+	var errors []json.RawMessage
+	if err := json.Unmarshal(rawErrors, &errors); err != nil {
+		return &RemoteError{Message: "unexpected result shape"}
+	}
+	if len(errors) != expectedSteps {
+		return &RemoteError{Message: "malformed pipeline response: unexpected result count"}
+	}
+	for _, rawErr := range errors {
+		if isJSONNull(rawErr) {
+			continue
+		}
+		var errObj struct {
+			Message *string `json:"message"`
+		}
+		if err := json.Unmarshal(rawErr, &errObj); err != nil || errObj.Message == nil {
+			return &RemoteError{Message: "unexpected result shape"}
+		}
+		return &RemoteError{Message: *errObj.Message}
+	}
+
+	rawResults, ok := obj["step_results"]
+	if !ok {
+		return &RemoteError{Message: "unexpected result shape"}
+	}
+	var results []json.RawMessage
+	if err := json.Unmarshal(rawResults, &results); err != nil {
+		return &RemoteError{Message: "unexpected result shape"}
+	}
+	if len(results) != expectedSteps {
+		return &RemoteError{Message: "malformed pipeline response: unexpected result count"}
+	}
+	return nil
+}
+
 func decodeResult(raw json.RawMessage) (Result, error) {
 	var obj map[string]json.RawMessage
 	if err := json.Unmarshal(raw, &obj); err != nil {
@@ -230,9 +438,10 @@ func decodeResult(raw json.RawMessage) (Result, error) {
 			var col struct {
 				Name *string `json:"name"`
 			}
-			if err := json.Unmarshal(entry, &col); err == nil && col.Name != nil {
-				cols = append(cols, *col.Name)
+			if err := json.Unmarshal(entry, &col); err != nil || col.Name == nil {
+				return Result{}, &RemoteError{Message: "unexpected result shape"}
 			}
+			cols = append(cols, *col.Name)
 		}
 	}
 

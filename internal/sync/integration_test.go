@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -24,12 +25,13 @@ var hranaColumnNames = []string{
 }
 
 type hranaTestDB struct {
-	mu          sync.Mutex
-	tableExists bool
-	rows        map[string]map[string]any
-	writes      []string
-	upserts     []map[string]any
-	selects     int
+	mu              sync.Mutex
+	tableExists     bool
+	rows            map[string]map[string]any
+	writes          []string
+	upserts         []map[string]any
+	selects         int
+	failInsertAlias string
 }
 
 func newHranaTestDB(tableExists bool) *hranaTestDB {
@@ -125,15 +127,32 @@ func newHranaTestServer(t *testing.T, db *hranaTestDB) *httptest.Server {
 	return server
 }
 
+type hranaRawStmt struct {
+	SQL  string            `json:"sql"`
+	Args []json.RawMessage `json:"args"`
+}
+
+type hranaRawCondition struct {
+	Type  string              `json:"type"`
+	Step  *int                `json:"step"`
+	Cond  *hranaRawCondition  `json:"cond"`
+	Conds []hranaRawCondition `json:"conds"`
+}
+
+type hranaRawStep struct {
+	Stmt      *hranaRawStmt      `json:"stmt"`
+	Condition *hranaRawCondition `json:"condition"`
+}
+
 func (db *hranaTestDB) handlePipeline(t *testing.T, body []byte) []byte {
 	t.Helper()
 	var request struct {
 		Requests []struct {
-			Type string `json:"type"`
-			Stmt *struct {
-				SQL  string            `json:"sql"`
-				Args []json.RawMessage `json:"args"`
-			} `json:"stmt"`
+			Type  string        `json:"type"`
+			Stmt  *hranaRawStmt `json:"stmt"`
+			Batch *struct {
+				Steps []hranaRawStep `json:"steps"`
+			} `json:"batch"`
 		} `json:"requests"`
 	}
 	if err := json.Unmarshal(body, &request); err != nil {
@@ -152,6 +171,10 @@ func (db *hranaTestDB) handlePipeline(t *testing.T, body []byte) []byte {
 			})
 			continue
 		}
+		if req.Type == "batch" && req.Batch != nil {
+			results = append(results, db.handleBatchLocked(t, req.Batch.Steps))
+			continue
+		}
 		if req.Type != "execute" || req.Stmt == nil {
 			t.Fatalf("unexpected request op: %#v", req)
 		}
@@ -162,6 +185,117 @@ func (db *hranaTestDB) handlePipeline(t *testing.T, body []byte) []byte {
 		t.Fatalf("marshal pipeline response: %v", err)
 	}
 	return encoded
+}
+
+func (db *hranaTestDB) handleBatchLocked(t *testing.T, steps []hranaRawStep) map[string]any {
+	t.Helper()
+	snapshot := cloneRows(db.rows)
+	stepResults := make([]any, 0, len(steps))
+	stepErrors := make([]any, 0, len(steps))
+	inTx := false
+	var txSnapshot map[string]map[string]any
+	committed := false
+	for _, step := range steps {
+		if step.Stmt == nil {
+			t.Fatalf("batch step missing stmt")
+		}
+		if step.Condition != nil && !evalHranaCondition(*step.Condition, stepResults, stepErrors) {
+			stepResults = append(stepResults, nil)
+			stepErrors = append(stepErrors, nil)
+			continue
+		}
+		res := db.handleStatementLocked(t, step.Stmt.SQL, step.Stmt.Args)
+		if res["type"] == "error" {
+			stepResults = append(stepResults, nil)
+			stepErrors = append(stepErrors, res["error"])
+			continue
+		}
+		response, _ := res["response"].(map[string]any)
+		stepResults = append(stepResults, response["result"])
+		stepErrors = append(stepErrors, nil)
+		switch strings.TrimSpace(strings.ToUpper(step.Stmt.SQL)) {
+		case "BEGIN":
+			inTx = true
+			txSnapshot = snapshot
+		case "COMMIT":
+			if inTx {
+				committed = true
+				inTx = false
+			}
+		case "ROLLBACK":
+			if inTx {
+				db.rows = txSnapshot
+				inTx = false
+			}
+		}
+	}
+	if inTx && !committed {
+		// Closing the stream without COMMIT rolls an open transaction back.
+		db.rows = txSnapshot
+	}
+	return map[string]any{
+		"type": "ok",
+		"response": map[string]any{
+			"type": "batch",
+			"result": map[string]any{
+				"step_results": stepResults,
+				"step_errors":  stepErrors,
+			},
+		},
+	}
+}
+
+func cloneRows(source map[string]map[string]any) map[string]map[string]any {
+	out := make(map[string]map[string]any, len(source))
+	for alias, row := range source {
+		copied := make(map[string]any, len(row))
+		for k, v := range row {
+			copied[k] = v
+		}
+		out[alias] = copied
+	}
+	return out
+}
+
+func evalHranaCondition(cond hranaRawCondition, results, errors []any) bool {
+	stepValue := func(step *int, values []any) (any, bool) {
+		if step == nil || *step < 0 || *step >= len(values) {
+			return nil, false
+		}
+		return values[*step], true
+	}
+	switch cond.Type {
+	case "ok":
+		value, ok := stepValue(cond.Step, results)
+		if !ok {
+			return false
+		}
+		_, err := stepValue(cond.Step, errors)
+		return value != nil && err
+	case "error":
+		value, ok := stepValue(cond.Step, errors)
+		return ok && value != nil && cond.Step != nil && *cond.Step < len(results) && results[*cond.Step] == nil
+	case "not":
+		return cond.Cond != nil && !evalHranaCondition(*cond.Cond, results, errors)
+	case "and":
+		for _, child := range cond.Conds {
+			if !evalHranaCondition(child, results, errors) {
+				return false
+			}
+		}
+		return true
+	case "or":
+		for _, child := range cond.Conds {
+			if evalHranaCondition(child, results, errors) {
+				return true
+			}
+		}
+		return false
+	case "is_autocommit":
+		return true
+	default:
+		return false
+	}
 }
 
 func (db *hranaTestDB) handleStatementLocked(t *testing.T, sql string, rawArgs []json.RawMessage) map[string]any {
@@ -177,15 +311,22 @@ func (db *hranaTestDB) handleStatementLocked(t *testing.T, sql string, rawArgs [
 		db.tableExists = true
 		return hranaOKResult(nil, nil, nil)
 
+	case sql == "BEGIN" || sql == "COMMIT" || sql == "ROLLBACK":
+		return hranaOKResult(nil, nil, nil)
+
 	case sql == "PRAGMA table_info(links)":
 		if !db.tableExists {
-			return hranaOKResult([]string{"name"}, [][]any{}, nil)
+			return hranaOKResult([]string{"cid", "name", "type", "notnull", "pk"}, [][]any{}, nil)
 		}
 		rows := make([][]any, 0, len(hranaColumnNames))
-		for _, name := range hranaColumnNames {
-			rows = append(rows, []any{name})
+		for i, name := range hranaColumnNames {
+			pk := int64(0)
+			if name == "short_alias" {
+				pk = 1
+			}
+			rows = append(rows, []any{int64(i), name, "TEXT", int64(0), pk})
 		}
-		return hranaOKResult([]string{"name"}, rows, nil)
+		return hranaOKResult([]string{"cid", "name", "type", "notnull", "pk"}, rows, nil)
 
 	case strings.HasPrefix(sql, "ALTER TABLE"):
 		db.writes = append(db.writes, sql)
@@ -222,6 +363,9 @@ func (db *hranaTestDB) handleStatementLocked(t *testing.T, sql string, rawArgs [
 			row[col] = args[i]
 		}
 		alias, _ := row["short_alias"].(string)
+		if db.failInsertAlias != "" && alias == db.failInsertAlias {
+			return hranaErrorResult("constraint failed")
+		}
 		db.rows[alias] = row
 		db.upserts = append(db.upserts, row)
 		return hranaOKResult(nil, nil, affectedCount(1))
@@ -441,6 +585,33 @@ func TestSyncIntegrationFullPushPullEncrypted(t *testing.T) {
 	}
 	if len(db.upsertedRows()) != upsertsBefore || db.countWrites("INSERT") != insertsBefore {
 		t.Fatalf("second run wrote rows: upserts=%d inserts=%d", len(db.upsertedRows()), db.countWrites("INSERT"))
+	}
+}
+
+func TestSyncIntegrationPushFailureRollsBackBatch(t *testing.T) {
+	db := newHranaTestDB(true)
+	db.failInsertAlias = "zeta"
+	server := newHranaTestServer(t, db)
+
+	st, openStore := newSyncStore(t)
+	seedLocal(t, st, "alpha", "https://alpha.example", "2026-01-01T00:00:00")
+	seedLocal(t, st, "zeta", "https://zeta.example", "2026-01-01T00:00:00")
+
+	_, err := Run(context.Background(), Options{
+		OnProgress: func(string) {},
+		OpenStore:  openStore,
+		Config:     integrationConfig(server.URL, ""),
+	})
+	var remoteErr *turso.RemoteError
+	if !errors.As(err, &remoteErr) || remoteErr.Message != "constraint failed" {
+		t.Fatalf("Run() error = %v, want constraint failed RemoteError", err)
+	}
+	if len(db.rows) != 0 {
+		t.Fatalf("remote rows after failed batch = %#v, want none (transaction rolled back)", db.rows)
+	}
+	local := localByAlias(t, st)
+	if len(local) != 2 {
+		t.Fatalf("local rows = %d, want 2", len(local))
 	}
 }
 
