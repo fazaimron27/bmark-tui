@@ -153,6 +153,16 @@ func decodeEntries(content []byte) ([]any, error) {
 	case []any:
 		return value, nil
 	case map[string]any:
+		if rawVersion, exists := value["format_version"]; exists {
+			versionNumber, ok := rawVersion.(json.Number)
+			if !ok {
+				return nil, errs.ErrInvalidFormat
+			}
+			version, err := strconv.ParseInt(versionNumber.String(), 10, 64)
+			if err != nil || version != formatVersion {
+				return nil, errs.ErrInvalidFormat
+			}
+		}
 		links, ok := value["links"]
 		if !ok {
 			return nil, errs.ErrInvalidFormat

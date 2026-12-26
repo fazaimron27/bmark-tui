@@ -897,3 +897,113 @@ func TestImportCommittedFixtures(t *testing.T) {
 		}
 	})
 }
+
+func TestCreateBackupNeverOverwritesExistingFiles(t *testing.T) {
+	t.Parallel()
+
+	st := openTestStore(t, nil)
+	ctx := context.Background()
+	if _, err := st.CreateLink(ctx, store.CreateParams{
+		ShortAlias:  "gh",
+		OriginalURL: "https://github.com",
+		Tags:        "dev",
+	}); err != nil {
+		t.Fatalf("CreateLink() error = %v", err)
+	}
+
+	dir := filepath.Join(t.TempDir(), "backups")
+	count, firstPath, err := CreateBackup(ctx, st, dir, testNow)
+	if err != nil {
+		t.Fatalf("first CreateBackup() error = %v", err)
+	}
+	if count != 1 {
+		t.Fatalf("first count = %d, want 1", count)
+	}
+	first := backupFilePathFor(dir, testNow, 1)
+	if firstPath != first {
+		t.Fatalf("first path = %q, want %q", firstPath, first)
+	}
+	firstContent, err := os.ReadFile(firstPath)
+	if err != nil {
+		t.Fatalf("read first backup: %v", err)
+	}
+
+	// A pre-existing file at the next candidate must not be overwritten either.
+	third := backupFilePathFor(dir, testNow, 3)
+	if err := os.WriteFile(third, []byte("sentinel"), 0o600); err != nil {
+		t.Fatalf("write sentinel: %v", err)
+	}
+
+	_, secondPath, err := CreateBackup(ctx, st, dir, testNow)
+	if err != nil {
+		t.Fatalf("second CreateBackup() error = %v", err)
+	}
+	if secondPath != backupFilePathFor(dir, testNow, 2) {
+		t.Fatalf("second path = %q, want -2 suffix", secondPath)
+	}
+
+	_, fourthPath, err := CreateBackup(ctx, st, dir, testNow)
+	if err != nil {
+		t.Fatalf("third CreateBackup() error = %v", err)
+	}
+	if fourthPath != backupFilePathFor(dir, testNow, 4) {
+		t.Fatalf("third path = %q, want -4 suffix after existing -3", fourthPath)
+	}
+
+	gotFirst, err := os.ReadFile(firstPath)
+	if err != nil {
+		t.Fatalf("read first backup after later backups: %v", err)
+	}
+	if string(gotFirst) != string(firstContent) {
+		t.Fatal("existing backup file was overwritten")
+	}
+	gotSentinel, err := os.ReadFile(third)
+	if err != nil {
+		t.Fatalf("read sentinel: %v", err)
+	}
+	if string(gotSentinel) != "sentinel" {
+		t.Fatalf("pre-existing collision file changed: %q", gotSentinel)
+	}
+	if info, err := os.Stat(dir); err != nil {
+		t.Fatalf("stat backup dir: %v", err)
+	} else if runtime.GOOS != "windows" && info.Mode().Perm() != 0o700 {
+		t.Fatalf("backup dir mode = %o, want 700", info.Mode().Perm())
+	}
+}
+
+func TestImportObjectFormatVersionValidation(t *testing.T) {
+	t.Parallel()
+
+	tests := []struct {
+		name    string
+		content string
+		wantErr bool
+	}{
+		{name: "version 1", content: `{"format_version":1,"links":[]}`},
+		{name: "absent version", content: `{"links":[]}`},
+		{name: "unsupported version", content: `{"format_version":999,"links":[]}`, wantErr: true},
+		{name: "zero version", content: `{"format_version":0,"links":[]}`, wantErr: true},
+		{name: "string version", content: `{"format_version":"1","links":[]}`, wantErr: true},
+		{name: "fractional version", content: `{"format_version":1.5,"links":[]}`, wantErr: true},
+		{name: "null version", content: `{"format_version":null,"links":[]}`, wantErr: true},
+		{name: "boolean version", content: `{"format_version":true,"links":[]}`, wantErr: true},
+	}
+
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			t.Parallel()
+			st := openTestStore(t, nil)
+			path := writeTempFile(t, "version.json", tt.content)
+			_, err := ImportFromFile(context.Background(), st, path, ImportOptions{})
+			if tt.wantErr {
+				if !errors.Is(err, errs.ErrInvalidFormat) {
+					t.Fatalf("error = %v, want ErrInvalidFormat", err)
+				}
+				return
+			}
+			if err != nil {
+				t.Fatalf("ImportFromFile() error = %v", err)
+			}
+		})
+	}
+}
