@@ -2,6 +2,59 @@
 
 All notable changes to `bmark-tui` are documented here.
 
+## [Unreleased]
+
+### Fixed
+
+- Bookmark aliases are canonical: live/tombstone duplicate rows for the same
+  alias are consolidated across create, update, delete, and sync upsert, and
+  renaming onto a tombstoned alias no longer leaves duplicate rows. Tag
+  filtering and view counts use the same tag-splitting semantics as listing.
+- Sync normalizes pulled tags and normalizes both sides of the merge, so
+  legacy or remote tag formats do not propagate unnormalized or cause merge
+  inconsistency.
+- Turso HTTP requests never follow redirects, so the `Authorization` bearer
+  token is not forwarded to a redirected host or across an HTTPS-to-HTTP
+  downgrade; oversized response bodies are reported as remote errors instead
+  of transport failures.
+- Remote schema bootstrap propagates real `ALTER TABLE` failures, tolerates
+  concurrent duplicate-column errors, verifies every column after
+  backfilling, and adds a non-partial unique `short_alias` index when the
+  table has no primary key or unique constraint. Malformed Hrana column
+  metadata is rejected instead of silently shifting column/value mappings.
+- Push upserts run in one explicit transaction (BEGIN/COMMIT/ROLLBACK), so a
+  mid-pipeline failure rolls back instead of leaving partial remote writes.
+- Purge deletes local tombstones before remote ones so an interrupted purge
+  cannot resurrect deleted bookmarks on the next sync.
+- A partial Turso configuration (only `TURSO_DATABASE_URL` or only
+  `TURSO_AUTH_TOKEN` set) is reported as incomplete configuration instead of
+  being treated as fully unconfigured.
+- Shell completion asks the binary for saved aliases through a read-only
+  helper instead of running `bmark-tui list`, so completing has no database
+  side effects. Global `--db`/`--version` flags are only consumed before the
+  command, so values such as `add x url --tags --db` or
+  `edit x --rename --version` reach the command. The CLI `backup` command
+  honors the configured backup directory.
+- The TUI keeps the form open while a save is in flight so the result is
+  surfaced instead of hiding a commit that may still happen; filter-input
+  `Esc` restores the previous value for both search and prefix filters.
+- Clipboard copy falls back to the next installed Linux tool when one fails
+  at runtime, and distinguishes parent cancellation/deadline from clipboard
+  tool timeouts. Browser launchers run in their own process group and are
+  terminated as a tree on cancellation, with temp-output cleanup after
+  detached launchers exit.
+- Backups are created atomically with `O_EXCL` and never overwrite existing
+  files; import validates `format_version` as JSON integer `1`. Stale
+  `.old.<nano>` files from earlier Windows upgrades are cleaned up on later
+  upgrades.
+- Concurrent SQLite openers retry `SQLITE_BUSY` during migration.
+
+### Changed
+
+- CI dropped an unused coverage profile and a duplicate TUI race job. Release
+  gates now match CI: `gofmt`, `go vet`, `golangci-lint`, `go mod tidy`
+  verification, and `govulncheck`.
+
 ## [v0.3.2] — 2026-12-25
 
 ### Fixed
