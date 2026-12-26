@@ -52,9 +52,9 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Test with race detector and coverage
+      - name: Test with race detector
         if: runner.os == 'Linux'
-        run: go test -race -coverprofile=coverage.out ./...
+        run: go test -race -count=1 ./...
 
       - name: Test
         if: runner.os != 'Linux'
@@ -65,20 +65,6 @@ jobs:
 
       - name: Binary smoke test
         run: go test -tags=smoke -count=1 ./test/smoke
-
-  tui:
-    name: tui
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-
-      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
-        with:
-          go-version-file: go.mod
-          cache: true
-
-      - name: TUI model/view tests with race detector
-        run: go test -race -count=1 ./internal/tui ./internal/errtext
 
   govulncheck:
     name: govulncheck

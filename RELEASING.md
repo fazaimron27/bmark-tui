@@ -9,16 +9,18 @@ and cut a new patch release.
 
 Before a tag can publish:
 
+- Release lint gates match CI: `gofmt`, `go vet ./...`, `golangci-lint`,
+  `go mod tidy` verification, and `govulncheck`.
 - The release test job runs `go vet ./...`, `go test -count=1 ./...`, race
   tests on Linux, and the binary smoke test on Linux, macOS, and Windows.
 - The release job verifies that the tagged commit is an ancestor of
   `origin/main`.
 - Only the release job receives `contents: write`, `id-token: write`, and
-  `attestations: write`; the test and snapshot jobs are read-only.
+  `attestations: write`; the lint, test, govulncheck, and snapshot jobs are
+  read-only.
 - Third-party actions are pinned to commit SHAs. Dependabot updates Go modules
   and action pins weekly.
-- Tags must point to a commit on `main` that includes the Windows test fix
-  (`f1bb810`) and passes the full matrix.
+- Tags must point to a commit on `main` that passes the full CI matrix.
 
 ## Before tagging
 
