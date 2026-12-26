@@ -20,13 +20,25 @@ func ClipboardCommand(goos string, lookPath LookPathFunc) (Command, error) {
 // wayland controls whether wl-copy or xclip is preferred so an X11 session with
 // wl-copy installed does not fail trying to reach a Wayland compositor.
 func clipboardCommandForDisplay(goos string, lookPath LookPathFunc, wayland bool) (Command, error) {
+	commands, err := clipboardCommandsForDisplay(goos, lookPath, wayland)
+	if err != nil {
+		return Command{}, err
+	}
+	return commands[0], nil
+}
+
+// clipboardCommandsForDisplay returns the ordered list of available clipboard
+// tools for goos. Copy tries each in order so a tool that is installed but
+// fails at runtime (for example wl-copy without a compositor) falls back to
+// the next one.
+func clipboardCommandsForDisplay(goos string, lookPath LookPathFunc, wayland bool) ([]Command, error) {
 	lookPath = orDefaultLookPath(lookPath)
 
 	switch goos {
 	case "darwin":
-		return Command{Name: "pbcopy"}, nil
+		return []Command{{Name: "pbcopy"}}, nil
 	case "windows":
-		return Command{Name: "clip"}, nil
+		return []Command{{Name: "clip"}}, nil
 	case "linux":
 		candidates := []Command{
 			{Name: "xclip", Args: []string{"-selection", "clipboard"}},
@@ -38,14 +50,18 @@ func clipboardCommandForDisplay(goos string, lookPath LookPathFunc, wayland bool
 				{Name: "xclip", Args: []string{"-selection", "clipboard"}},
 			}
 		}
+		available := make([]Command, 0, len(candidates))
 		for _, candidate := range candidates {
 			if _, err := lookPath(candidate.Name); err == nil {
-				return candidate, nil
+				available = append(available, candidate)
 			}
 		}
-		return Command{}, fmt.Errorf("%w: no wl-copy or xclip", ErrClipboardNotFound)
+		if len(available) == 0 {
+			return nil, fmt.Errorf("%w: no wl-copy or xclip", ErrClipboardNotFound)
+		}
+		return available, nil
 	default:
-		return Command{}, fmt.Errorf("%w: %s", ErrClipboardUnsupported, goos)
+		return nil, fmt.Errorf("%w: %s", ErrClipboardUnsupported, goos)
 	}
 }
 
@@ -64,7 +80,8 @@ type DefaultClipboard struct {
 	Run      RunWithInputFunc
 }
 
-// Copy feeds text to the OS clipboard tool using the configured timeout.
+// Copy feeds text to the OS clipboard tool using the configured timeout,
+// falling back to the next installed tool if one fails at runtime.
 func (c DefaultClipboard) Copy(ctx context.Context, text string) error {
 	goos := c.GOOS
 	if goos == "" {
@@ -72,37 +89,70 @@ func (c DefaultClipboard) Copy(ctx context.Context, text string) error {
 	}
 	lookPath := orDefaultLookPath(c.LookPath)
 
-	cmd, err := clipboardCommandForDisplay(goos, lookPath, isWaylandSession())
+	commands, err := clipboardCommandsForDisplay(goos, lookPath, isWaylandSession())
 	if err != nil {
 		return err
-	}
-
-	path, err := lookPath(cmd.Name)
-	if err != nil {
-		return fmt.Errorf("%w: %s", ErrClipboardNotFound, cmd.Name)
 	}
 
 	timeout := c.Timeout
 	if timeout <= 0 {
 		timeout = 5 * time.Second
 	}
-	runCtx, cancel := context.WithTimeout(ctx, timeout)
-	defer cancel()
-
 	run := c.Run
 	if run == nil {
 		run = runWithInput
 	}
 
-	output, err := run(runCtx, path, cmd.Args, text)
-	if err != nil {
-		if runCtx.Err() != nil {
-			return fmt.Errorf("%w: %v", ErrClipboardTimeout, runCtx.Err())
+	var (
+		lastErr    error
+		lastOutput string
+		ranAny     bool
+		timedOut   bool
+	)
+	for _, cmd := range commands {
+		path, pathErr := lookPath(cmd.Name)
+		if pathErr != nil {
+			lastErr = fmt.Errorf("%w: %s", ErrClipboardNotFound, cmd.Name)
+			continue
 		}
-		return fmt.Errorf("%w: %v: %s", ErrClipboardFailed, err, strings.TrimSpace(output))
+		if ctxErr := ctx.Err(); ctxErr != nil {
+			return ctxErr
+		}
+
+		runCtx, cancel := context.WithTimeout(ctx, timeout)
+		output, runErr := run(runCtx, path, cmd.Args, text)
+		parentErr := ctx.Err()
+		runCtxErr := runCtx.Err()
+		cancel()
+
+		if parentErr != nil {
+			// Parent cancellation/deadline is not a clipboard timeout.
+			return parentErr
+		}
+		if runErr == nil {
+			return nil
+		}
+		ranAny = true
+		if runCtxErr == context.DeadlineExceeded {
+			timedOut = true
+			lastErr = runCtxErr
+			lastOutput = output
+			continue
+		}
+		lastErr = runErr
+		lastOutput = output
+	}
+	if timedOut {
+		return fmt.Errorf("%w: %v", ErrClipboardTimeout, lastErr)
 	}
 
-	return nil
+	if lastErr != nil && !ranAny {
+		return lastErr
+	}
+	if lastErr != nil {
+		return fmt.Errorf("%w: %v: %s", ErrClipboardFailed, lastErr, strings.TrimSpace(lastOutput))
+	}
+	return fmt.Errorf("%w: no clipboard tool available", ErrClipboardNotFound)
 }
 
 func runWithInput(ctx context.Context, name string, args []string, stdin string) (string, error) {

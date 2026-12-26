@@ -56,14 +56,23 @@ func runCaptured(ctx context.Context, name string, args []string, stdin io.Reade
 // treated as launched; this keeps browsers that stay in the foreground (for
 // example a newly started Firefox window) from blocking the CLI or TUI.
 func runLauncher(ctx context.Context, grace time.Duration, name string, args ...string) (string, error) {
+	if err := ctx.Err(); err != nil {
+		return "", err
+	}
 	out, err := os.CreateTemp("", "bmark-tui-launch-*")
 	if err != nil {
 		return "", err
 	}
 	path := out.Name()
-	defer func() { _ = os.Remove(path) }()
+	removeTemp := true
+	defer func() {
+		if removeTemp {
+			_ = os.Remove(path)
+		}
+	}()
 
 	cmd := exec.Command(name, args...)
+	configureProcessGroup(cmd)
 	cmd.Stdout = out
 	cmd.Stderr = out
 	if err := cmd.Start(); err != nil {
@@ -88,6 +97,17 @@ func runLauncher(ctx context.Context, grace time.Duration, name string, args ...
 		}
 		return string(data), nil
 	}
+	// removeAfterExit waits for the detached process before deleting the temp
+	// output file so Windows can release the inherited handle first. On Unix
+	// this also avoids leaving cleanup to a best-effort immediate unlink.
+	removeAfterExit := func() {
+		removeTemp = false
+		_ = out.Close()
+		go func() {
+			<-done
+			removeLauncherTemp(path)
+		}()
+	}
 
 	timer := time.NewTimer(grace)
 	defer timer.Stop()
@@ -96,22 +116,32 @@ func runLauncher(ctx context.Context, grace time.Duration, name string, args ...
 		return finish(runErr)
 	case <-timer.C:
 		// The launcher/browser is still alive; detach it. The Wait goroutine
-		// remains responsible for reaping the process when it eventually exits.
-		_ = out.Close()
+		// remains responsible for reaping the process and cleaning the temp
+		// output when it eventually exits.
+		removeAfterExit()
 		return "", nil
 	case <-ctx.Done():
-		_ = cmd.Process.Kill()
+		terminateProcessTree(cmd)
 		select {
 		case runErr := <-done:
-			data, _ := finish(runErr)
+			data, finishErr := finish(runErr)
 			if ctxErr := ctx.Err(); ctxErr != nil {
 				return data, fmt.Errorf("%w: %v", ctxErr, runErr)
 			}
-			return data, runErr
+			return data, finishErr
 		case <-time.After(500 * time.Millisecond):
-			_ = out.Close()
+			removeAfterExit()
 			return "", ctx.Err()
 		}
+	}
+}
+
+func removeLauncherTemp(path string) {
+	for attempt := 0; attempt < 10; attempt++ {
+		if err := os.Remove(path); err == nil || os.IsNotExist(err) {
+			return
+		}
+		time.Sleep(50 * time.Millisecond)
 	}
 }
 

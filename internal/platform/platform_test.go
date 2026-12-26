@@ -3,8 +3,10 @@ package platform
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -498,6 +500,91 @@ func TestDefaultClipboard(t *testing.T) {
 	})
 }
 
+func TestDefaultClipboardFallsBackAfterRuntimeFailure(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	lookPath, _ := fakeLookPath("wl-copy", "xclip")
+	var names []string
+	run := func(_ context.Context, name string, _ []string, _ string) (string, error) {
+		names = append(names, name)
+		if strings.HasSuffix(name, "wl-copy") {
+			return "no compositor", errors.New("exit status 1")
+		}
+		return "", nil
+	}
+	clipboard := DefaultClipboard{GOOS: "linux", LookPath: lookPath, Run: run}
+	if err := clipboard.Copy(context.Background(), "text"); err != nil {
+		t.Fatalf("Copy() error = %v, want fallback success", err)
+	}
+	if len(names) != 2 || !strings.HasSuffix(names[0], "wl-copy") || !strings.HasSuffix(names[1], "xclip") {
+		t.Fatalf("copy attempts = %#v, want wl-copy then xclip", names)
+	}
+}
+
+func TestDefaultClipboardFallsBackAfterTimeout(t *testing.T) {
+	t.Setenv("WAYLAND_DISPLAY", "wayland-0")
+	lookPath, _ := fakeLookPath("wl-copy", "xclip")
+	var names []string
+	run := func(runCtx context.Context, name string, _ []string, _ string) (string, error) {
+		names = append(names, name)
+		if strings.HasSuffix(name, "wl-copy") {
+			<-runCtx.Done()
+			return "", runCtx.Err()
+		}
+		return "", nil
+	}
+	clipboard := DefaultClipboard{GOOS: "linux", LookPath: lookPath, Timeout: 10 * time.Millisecond, Run: run}
+	if err := clipboard.Copy(context.Background(), "text"); err != nil {
+		t.Fatalf("Copy() error = %v, want fallback success after timeout", err)
+	}
+	if len(names) != 2 || !strings.HasSuffix(names[0], "wl-copy") || !strings.HasSuffix(names[1], "xclip") {
+		t.Fatalf("copy attempts = %#v, want wl-copy then xclip", names)
+	}
+}
+
+func TestDefaultClipboardParentDeadlineIsNotTimeout(t *testing.T) {
+	lookPath, _ := fakeLookPath("wl-copy")
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+	defer cancel()
+	run := func(runCtx context.Context, _ string, _ []string, _ string) (string, error) {
+		<-runCtx.Done()
+		return "", runCtx.Err()
+	}
+	clipboard := DefaultClipboard{GOOS: "linux", LookPath: lookPath, Timeout: time.Second, Run: run}
+	err := clipboard.Copy(ctx, "text")
+	if !errors.Is(err, context.DeadlineExceeded) {
+		t.Fatalf("Copy() error = %v, want parent context.DeadlineExceeded", err)
+	}
+	if errors.Is(err, ErrClipboardTimeout) {
+		t.Fatalf("Copy() error = %v, parent deadline misclassified as clipboard timeout", err)
+	}
+}
+
+func TestDefaultClipboardParentCancellationIsNotTimeout(t *testing.T) {
+	lookPath, _ := fakeLookPath("wl-copy")
+	ctx, cancel := context.WithCancel(context.Background())
+	started := make(chan struct{})
+	run := func(runCtx context.Context, _ string, _ []string, _ string) (string, error) {
+		close(started)
+		<-runCtx.Done()
+		return "", runCtx.Err()
+	}
+	go func() {
+		<-started
+		cancel()
+	}()
+	clipboard := DefaultClipboard{GOOS: "linux", LookPath: lookPath, Timeout: time.Second, Run: run}
+	err := clipboard.Copy(ctx, "text")
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("Copy() error = %v, want context.Canceled", err)
+	}
+	if errors.Is(err, ErrClipboardTimeout) {
+		t.Fatalf("Copy() error = %v, parent cancellation misclassified as clipboard timeout", err)
+	}
+	if errors.Is(err, ErrClipboardFailed) {
+		t.Fatalf("Copy() error = %v, parent cancellation misclassified as clipboard failure", err)
+	}
+}
+
 func TestRunWithInputDoesNotWaitForInheritedPipes(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("POSIX shell background-child behavior")
@@ -604,6 +691,66 @@ func TestRunLauncherDetachesLongRunningProcess(t *testing.T) {
 	if elapsed := time.Since(start); elapsed > time.Second {
 		t.Fatalf("runLauncher() waited %s, want detach after grace", elapsed)
 	}
+}
+
+func TestRunLauncherCancellationKillsProcessGroup(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("process-group descendant verification uses /proc")
+	}
+	dir := t.TempDir()
+	pidFile := dir + "/child.pid"
+	ctx, cancel := context.WithCancel(context.Background())
+	script := `sleep 30 & echo $! > ` + pidFile + `; wait`
+	started := make(chan struct{})
+	go func() {
+		// Give the shell a moment to write the descendant pid.
+		for i := 0; i < 100; i++ {
+			if _, err := os.Stat(pidFile); err == nil {
+				break
+			}
+			time.Sleep(10 * time.Millisecond)
+		}
+		close(started)
+		cancel()
+	}()
+	_, err := runLauncher(ctx, time.Hour, "sh", "-c", script)
+	<-started
+	if !errors.Is(err, context.Canceled) {
+		t.Fatalf("runLauncher() error = %v, want context.Canceled", err)
+	}
+	data, readErr := os.ReadFile(pidFile)
+	if readErr != nil {
+		t.Fatalf("read child pid: %v", readErr)
+	}
+	pid, convErr := strconv.Atoi(strings.TrimSpace(string(data)))
+	if convErr != nil || pid <= 0 {
+		t.Fatalf("child pid = %q", data)
+	}
+	deadline := time.Now().Add(time.Second)
+	for {
+		state, alive := linuxProcessState(pid)
+		if !alive || state == "Z" {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("descendant pid %d still alive (state %q) after cancellation", pid, state)
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+}
+
+func linuxProcessState(pid int) (string, bool) {
+	data, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
+	if err != nil {
+		return "", false
+	}
+	// stat format: pid (comm) state ...; comm may contain spaces/parens.
+	text := string(data)
+	closeParen := strings.LastIndex(text, ")")
+	if closeParen < 0 || closeParen+2 >= len(text) {
+		return "", false
+	}
+	return string(text[closeParen+2]), true
 }
 
 func TestRunLauncherReportsImmediateFailure(t *testing.T) {
