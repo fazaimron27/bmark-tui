@@ -386,7 +386,7 @@ func TestConfiguredDryRun(t *testing.T) {
 func TestConfiguredRealPurge(t *testing.T) {
 	t.Parallel()
 
-	t.Run("remote then local with affected counts", func(t *testing.T) {
+	t.Run("local then remote with affected counts", func(t *testing.T) {
 		st := newTestStore(t)
 		seedTombstones(t, st, "local-a", "local-b")
 		client := &fakeClient{schemaExists: true, purgeAffected: 3}
@@ -402,8 +402,8 @@ func TestConfiguredRealPurge(t *testing.T) {
 		}
 		wantProgress := []string{
 			"Connecting to remote...",
-			"Purging remote tombstones...",
 			"Purging local tombstones...",
+			"Purging remote tombstones...",
 		}
 		if !reflect.DeepEqual(*progress, wantProgress) {
 			t.Fatalf("progress = %#v, want %#v", *progress, wantProgress)
@@ -451,7 +451,7 @@ func TestConfiguredRealPurge(t *testing.T) {
 		}
 	})
 
-	t.Run("remote delete failure leaves local untouched", func(t *testing.T) {
+	t.Run("remote delete failure after local purge does not leave tombstones to resurrect", func(t *testing.T) {
 		st := newTestStore(t)
 		seedTombstones(t, st, "local-a")
 		sentinel := &turso.HTTPError{Status: 500, Body: []byte("boom")}
@@ -469,18 +469,22 @@ func TestConfiguredRealPurge(t *testing.T) {
 		}
 		wantProgress := []string{
 			"Connecting to remote...",
+			"Purging local tombstones...",
 			"Purging remote tombstones...",
 		}
 		if !reflect.DeepEqual(*progress, wantProgress) {
 			t.Fatalf("progress = %#v, want %#v", *progress, wantProgress)
 		}
+		if client.purgeCalls != 1 {
+			t.Fatalf("remote purge calls = %d, want 1", client.purgeCalls)
+		}
 		count, countErr := st.CountTombstones(context.Background())
-		if countErr != nil || count != 1 {
-			t.Fatalf("local tombstones = %d, err = %v; want 1", count, countErr)
+		if countErr != nil || count != 0 {
+			t.Fatalf("local tombstones = %d, err = %v; want 0", count, countErr)
 		}
 	})
 
-	t.Run("local failure after remote purge returns error", func(t *testing.T) {
+	t.Run("local failure returns before remote purge", func(t *testing.T) {
 		st := newTestStore(t)
 		seedTombstones(t, st, "local-a")
 		client := &fakeClient{purgeAffected: 1}
@@ -495,8 +499,11 @@ func TestConfiguredRealPurge(t *testing.T) {
 		if err == nil {
 			t.Fatal("Run() error = nil, want closed-store error")
 		}
-		if client.purgeCalls != 1 {
-			t.Fatalf("remote purge calls = %d, want 1", client.purgeCalls)
+		if client.ensureCalls != 1 {
+			t.Fatalf("ensure calls = %d, want 1", client.ensureCalls)
+		}
+		if client.purgeCalls != 0 {
+			t.Fatalf("remote purge calls = %d, want 0", client.purgeCalls)
 		}
 	})
 }

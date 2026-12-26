@@ -52,7 +52,7 @@ func (f RunnerFunc) Run(ctx context.Context, opts Options) (Result, error) {
 }
 
 // DefaultRunner is the production runner: local-only when no remote is
-// configured, otherwise remote purge/count followed by local purge/count.
+// configured, otherwise local purge/count followed by remote purge/count.
 type DefaultRunner struct{}
 
 // Run implements Runner.
@@ -80,19 +80,46 @@ func runWithRemote(ctx context.Context, opts Options, cfg turso.Config) (Result,
 		client = turso.NewHTTPClient()
 	}
 
-	remoteCount, err := remotePurge(ctx, client, cfg, opts.DryRun, opts.OnProgress)
+	if opts.DryRun {
+		// Dry runs only count; read remote first so a remote read failure
+		// leaves local state untouched and matches the historical output order.
+		remoteCount, err := countRemoteTombstones(ctx, client, cfg, opts.OnProgress)
+		if err != nil {
+			return Result{}, err
+		}
+		localCount, err := localPurge(ctx, opts.Store, true, opts.OnProgress)
+		if err != nil {
+			return Result{}, err
+		}
+		return Result{
+			Local:        localCount,
+			Remote:       remoteCount,
+			RemoteSynced: true,
+			DryRun:       true,
+		}, nil
+	}
+
+	// Prepare the remote schema before mutating local tombstones so remote
+	// connectivity/schema failures leave local data untouched. Tombstones are
+	// then deleted locally before remotely: if the remote delete fails, no
+	// local tombstones remain for a later sync to push back.
+	if err := client.EnsureSchema(ctx, cfg); err != nil {
+		return Result{}, err
+	}
+	localCount, err := localPurge(ctx, opts.Store, false, opts.OnProgress)
 	if err != nil {
 		return Result{}, err
 	}
-	localCount, err := localPurge(ctx, opts.Store, opts.DryRun, opts.OnProgress)
+	progress(opts.OnProgress, "Purging remote tombstones...")
+	remoteCount, err := client.PurgeTombstones(ctx, cfg)
 	if err != nil {
 		return Result{}, err
 	}
 	return Result{
 		Local:        localCount,
-		Remote:       remoteCount,
+		Remote:       int(remoteCount),
 		RemoteSynced: true,
-		DryRun:       opts.DryRun,
+		DryRun:       false,
 	}, nil
 }
 
@@ -109,39 +136,27 @@ func runLocalOnly(ctx context.Context, opts Options) (Result, error) {
 	}, nil
 }
 
-func remotePurge(ctx context.Context, client Client, cfg turso.Config, dryRun bool, onProgress func(string)) (int, error) {
-	if dryRun {
-		// ADR-009: read-only inspect; never create/alter the remote schema.
-		exists, err := client.SchemaExists(ctx, cfg)
-		if err != nil {
-			return 0, err
-		}
-		progress(onProgress, "Counting remote tombstones...")
-		if !exists {
-			return 0, nil
-		}
-		links, _, err := client.FetchLinks(ctx, cfg)
-		if err != nil {
-			return 0, err
-		}
-		count := 0
-		for _, link := range links {
-			if !blank(link["deleted_at"]) {
-				count++
-			}
-		}
-		return count, nil
-	}
-
-	if err := client.EnsureSchema(ctx, cfg); err != nil {
-		return 0, err
-	}
-	progress(onProgress, "Purging remote tombstones...")
-	count, err := client.PurgeTombstones(ctx, cfg)
+func countRemoteTombstones(ctx context.Context, client Client, cfg turso.Config, onProgress func(string)) (int, error) {
+	// ADR-009: read-only inspect; never create/alter the remote schema.
+	exists, err := client.SchemaExists(ctx, cfg)
 	if err != nil {
 		return 0, err
 	}
-	return int(count), nil
+	progress(onProgress, "Counting remote tombstones...")
+	if !exists {
+		return 0, nil
+	}
+	links, _, err := client.FetchLinks(ctx, cfg)
+	if err != nil {
+		return 0, err
+	}
+	count := 0
+	for _, link := range links {
+		if !blank(link["deleted_at"]) {
+			count++
+		}
+	}
+	return count, nil
 }
 
 func localPurge(ctx context.Context, st *store.Store, dryRun bool, onProgress func(string)) (int, error) {
