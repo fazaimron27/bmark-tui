@@ -504,6 +504,10 @@ func installArchiveBinaryForGOOS(ctx context.Context, goos, executable, archiveP
 	}
 
 	if goos == "windows" {
+		// Files left behind by earlier upgrades may still be removable now if
+		// the previous process has exited (or may remain locked by a running
+		// image; failure here is harmless).
+		cleanupStaleWindowsBackups(executable)
 		backup := fmt.Sprintf("%s.old.%d", executable, time.Now().UnixNano())
 		_ = os.Remove(backup)
 		if err := os.Rename(executable, backup); err != nil {
@@ -524,6 +528,24 @@ func installArchiveBinaryForGOOS(ctx context.Context, goos, executable, archiveP
 	}
 	cleanup = false
 	return nil
+}
+
+// cleanupStaleWindowsBackups removes leftover .old.<nano> files from earlier
+// Windows upgrades. Removal failures (for example a still-running old image
+// holding a handle) are ignored and retried on the next upgrade.
+func cleanupStaleWindowsBackups(executable string) {
+	dir := filepath.Dir(executable)
+	prefix := filepath.Base(executable) + ".old."
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		return
+	}
+	for _, entry := range entries {
+		if entry.IsDir() || !strings.HasPrefix(entry.Name(), prefix) {
+			continue
+		}
+		_ = os.Remove(filepath.Join(dir, entry.Name()))
+	}
 }
 
 func extractBinary(archivePath, assetName string, dst io.Writer) error {

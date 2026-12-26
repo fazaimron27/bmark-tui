@@ -634,6 +634,49 @@ func TestNewClientDefaults(t *testing.T) {
 	}
 }
 
+func TestWindowsInstallCleansStaleBackupFiles(t *testing.T) {
+	archive := makeTarGz(t, map[string]string{"bmark-tui": "new windows binary"})
+	archivePath := filepath.Join(t.TempDir(), "bmark-tui_0.3.0_linux_amd64.tar.gz")
+	if err := os.WriteFile(archivePath, archive, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	exe := writeFakeExecutable(t, "old binary")
+	dir := filepath.Dir(exe)
+	stale := []string{
+		exe + ".old.1",
+		exe + ".old.999999",
+	}
+	for _, path := range stale {
+		if err := os.WriteFile(path, []byte("stale"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	unrelated := exe + ".oldish"
+	if err := os.WriteFile(unrelated, []byte("keep"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := installArchiveBinaryForGOOS(context.Background(), "windows", exe, archivePath, "bmark-tui_0.3.0_linux_amd64.tar.gz"); err != nil {
+		t.Fatalf("windows install error = %v", err)
+	}
+	for _, path := range stale {
+		if _, err := os.Stat(path); !os.IsNotExist(err) {
+			t.Fatalf("stale backup %s still exists (err=%v)", filepath.Base(path), err)
+		}
+	}
+	if _, err := os.Stat(unrelated); err != nil {
+		t.Fatalf("unrelated file removed: %v", err)
+	}
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, entry := range entries {
+		if strings.HasPrefix(entry.Name(), filepath.Base(exe)+".old.") {
+			t.Fatalf("leftover backup after windows install: %s", entry.Name())
+		}
+	}
+}
+
 func TestExtractBinarySkipsZipSymlink(t *testing.T) {
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
